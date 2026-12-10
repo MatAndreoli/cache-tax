@@ -1,243 +1,161 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="site/assets/cache-tax-dark.svg">
-  <img src="site/assets/cache-tax-light.svg" alt="Cache Tax" width="64" height="64">
-</picture>
-
 # Cache Tax for Claude Code
 
 **Keep Claude Code's prompt cache warm during breaks.**
 
-Cache Tax is a Claude Code mod that refreshes your prompt cache while you step away and shows the estimated rewrite cost before a cold send. Run `/keepwarm 90m` before a break. Pings cost tokens; choose a window you expect to return within.
+Cache Tax is a Claude Code mod that refreshes your prompt cache while you step away and shows the estimated rewrite cost before a cold send. It is a fork of [karanb192/cache-tax](https://github.com/karanb192/cache-tax), the original project.
 
-**[Install](#install)** · [Website](https://cachetax.aidojo.si/) · [How it works](#how-it-works) · [Costs and limits](#cost-and-the-plan-limit-question) · [Commands](#commands)
+When the cached prefix expires, even a two-line "give me a recap" makes Claude Code rewrite the whole old context before it answers, and a cache write costs many times a cache read per token. In one 330k-token session the guard estimated **$6.61**; after resending, the reported cache write was **$6.28**. These are API-equivalent costs, not extra subscription charges.
 
-![Real recording of cache-tax stopping a cold send with a $6.61 estimate](site/assets/refusal.gif)
+Run `/keepwarm 90m` before a break. Pings cost tokens, so choose a window you expect to return within.
 
-A two-line recap in a 330k-token session triggered a **$6.61 estimate**. After resending, the reported cache write was **$6.28**. Recorded on 2.1.1; current wording says “up to” the estimated token count. These are API-equivalent costs, not extra subscription charges.
+**[Install](#install)** · [How it works](#how-it-works) · [Commands](#commands) · [What it can reach](#what-it-can-reach) · [Cost](#cost-and-the-plan-limit-question) · [Limits](#limits)
 
 ## Install
 
-Needs [Claude Code 2.1.287 or later](https://code.claude.com/docs/en/plugins/mods/overview#turn-mods-on-or-off), a one-hour cache and Claude Code left running. Mods are on by default. Pings cost tokens, including uncapped output.
+Needs Claude Code 2.1.287 or later and Claude Code left running. Mods are on by default. Pings cost tokens, including uncapped output.
+
+The repo is its own plugin marketplace (`.claude-plugin/marketplace.json`, named `cache-tax-mod`):
 
 ```sh
-claude plugin marketplace add karanb192/claude-code-mods
-claude plugin install cache-tax@claude-code-mods
+claude plugin marketplace add MatAndreoli/cache-tax
+claude plugin install cache-tax@cache-tax-mod
 ```
 
-Restart Claude Code or run `/reload-plugins` in an open session. No early-access flag is needed. If you set `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` previously, remove it; current Claude Code ignores it.
+Restart Claude Code or run `/reload-plugins` in an open session. In a warm session, run `/keepwarm` to arm the default window.
 
-In a warm session, run `/keepwarm` to arm six hours. Use `/keepwarm 90m` for a shorter window, or `/keepwarm off` to stop.
-
-**Check the main cache lifetime.** Included subscription usage defaults to one hour. API-key, usage-credit and cloud-provider sessions default to five minutes, so set [`promptCacheTtl`](https://code.claude.com/docs/en/prompt-caching#choose-the-ttl-yourself) to `"1h"` for those billing paths. A 50-minute timer cannot protect a five-minute main cache. See [Limits](#limits) for the fork evidence.
-
-**Prefer a settings hook?** The [hook version](https://github.com/karanb192/claude-code-hooks/tree/main/plugins/cache-tax) warns by default, refuses once with `CACHE_TAX_BLOCK=1`, and provides a standalone status-line countdown. Warming is part of this mod.
-
-Built by [Karan Bansal](https://karanbansal.in/). Read [the Cache Tax story and recorded cache costs](https://karanbansal.in/blog/cache-tax/).
-
-### Add a cache countdown to the terminal status line
-
-The countdown also works with warming off. It uses [Claude Code’s expiry and rewrite-token estimate](https://code.claude.com/docs/en/statusline#prompt-cache-fields) when available and falls back to the transcript. Install the Node.js renderer and its price table from the same revision. It runs locally alongside the mod without installing a second guard.
+To uninstall:
 
 ```sh
-dest="$HOME/.claude/cache-tax-status"
-src="https://raw.githubusercontent.com/karanb192/claude-code-hooks/da9c8f7251bbe344615ac5e1c77ee7616b43cbf2/plugins/cache-tax"
-mkdir -p "$dest" &&
-  curl -fsSL "$src/cache-tax.js" -o "$dest/cache-tax.js" &&
-  curl -fsSL "$src/prices.json" -o "$dest/prices.json"
+claude plugin uninstall cache-tax@cache-tax-mod
+claude plugin marketplace remove cache-tax-mod
 ```
 
-With no existing status line, add the following entry to `~/.claude/settings.json`.
-
-```json
-{
-  "statusLine": {
-    "type": "command",
-    "command": "node \"$HOME/.claude/cache-tax-status/cache-tax.js\" --statusline",
-    "refreshInterval": 60
-  }
-}
-```
-
-If you already use a shell script for the status line, keep its command and rows. Read standard input once at the top with `payload=$(cat)`. Use that variable for the existing rows, then append this line:
+To update, run:
 
 ```sh
-printf '%s\n' "$payload" | node "$HOME/.claude/cache-tax-status/cache-tax.js" --statusline
+claude plugin marketplace update cache-tax-mod
+claude plugin update cache-tax@cache-tax-mod
 ```
 
-Set `refreshInterval` to 60 seconds or keep your existing shorter interval. A missing price row shows `n/a`. Update both files together when you change the pinned revision.
+A release must bump `version` in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`. Background auto-update can fail on a host that needs interactive credentials, so update by hand there.
 
-## Options
-
-In `/config`, under cache-tax:
-
-    Auto keepwarm:    on | off
-    Display:          band | status
-    Ping floor:       2 (a number, 0 or more)
-    Headless prompts: guard | send
-
-`on` (the default) keeps today's behavior: after you pay a cold cache write, keepwarm arms itself for three hours. `off` leaves keepwarm alone until you arm it with `/keepwarm`; the guard's wording then says keepwarm stays off, or names the time left on a window you armed. `/keepwarm always` still arms it either way.
-
-Ping floor divides the estimated cold rewrite cost into an idle-break budget: 2 permits estimated ping spend below half a rewrite; 0 disables the limit. Before a ping, spend already observed in this break plus the next ping's estimate must be below that budget. The estimate uses the cheapest of the five most recent warm receipts, repriced for the current model and context, including its prompt tier. A new main turn resets spend; extending or stopping and re-arming a window does not. A skipped ping leaves the cache to go cold. The log and status say why, and `$.cacheTax.status()` exposes `pingSkipped` and `idlePingUsd`.
-
-The first ping has no receipt, so it goes out. A later answer can cost more than estimated, so this is an estimate-based limit, not a guaranteed maximum bill. With no model price, context or priced receipts, no comparison can be made. Receipts and spend are in memory: a restart or new conversation clears them. Pings may end before the requested warming window.
-
-Display picks where the state shows while keepwarm is armed. `band` (the default) is the row above the prompt, with a text icon in terminals and the cube on Desktop. `status` puts the same text in the status entry under the prompt and draws no row: use it when another mod owns the space above the prompt. There is no setting that hides it: pings cost tokens, so the screen always says when they run.
+**Check the main cache lifetime.** When nothing sets it, the mod assumes a five-minute cache, the default off a subscription. Included subscription usage defaults to one hour, so on a subscription run `/cache-tax ttl 1h` or set [`promptCacheTtl`](https://code.claude.com/docs/en/prompt-caching#choose-the-ttl-yourself) to `"1h"`. A 50-minute timer cannot protect a five-minute main cache.
 
 ## How it works
 
-**Before a break:** `/keepwarm` arms a bounded window. After 50 idle minutes, a timer inside Claude Code sends one tool-less fork over the session's transcript. It reads usage after every ping and stops if reads are zero or writes reach 10% of reads. The idle spending limit can skip later pings before the window ends. There is no background transcript-polling loop.
+**Before a break:** `/keepwarm` arms a bounded window. After the idle period for your cache lifetime (50 minutes for one hour, 4 minutes for five), a timer inside Claude Code sends one tool-less fork over the session's transcript. It reads usage after every ping and stops if reads are zero or writes reach 10% of reads. There is no background transcript-polling loop.
 
-**When you return cold:** for a context of at least 50,000 tokens, the guard asks before your ordinary message goes out when its one-hour clock says cold. The question shows the estimated rewrite cost and warming guidance. **Send anyway** sends that message; **Don't send** drops it. If the dialog is dismissed or the host cannot answer it, the guard refuses once and the resend goes through. SDK hosts that can answer the dialog retain that choice. `/cache-tax guard refuse 5` asks at $5 or more, including a model with no price row; cheaper sends log their price and proceed.
+**When you return cold:** for a context of at least 50,000 tokens, the guard drops your ordinary message once when its clock says the cache is cold. It shows the estimated rewrite price. Resend to continue, or `/clear` and start from a note. A prompt no person sent, such as a background task's notification or a scheduled prompt, is sent with the price logged, because nobody is there to resend it.
 
-**On a subscription, ask only when a plan limit is close.** `/cache-tax guard limits` judges a cold send by the plan windows Claude Code reports instead of the list price, which a subscription does not bill. It asks on evidence: a reported window with 15% or less left (85% used asks, 84% sends), a rewrite that reaches $20, or a model with no price row. Every other cold send goes through, logging its price and what decided. `/cache-tax guard limits 20% $30` sets your own reserve and ceiling.
+A detected cold write automatically arms keepwarm (three hours at a one-hour cache, 30 minutes at five minutes; the full default window with `always` on) and prints what it cost. `/cache-tax` shows the current cache estimate, warming window and this session's cold-write tally.
 
-Where it cannot tell how much of the plan is left, the ceiling alone decides and the logged line says so. That covers a freshly started or resumed process, a weekly figure over six hours old, a five-hour figure over 30 minutes old and a window that has reset since the reading. So a pane you return to the next morning sends without a question, and so does a plan with a five-hour window after the one-hour break that makes the cache cold. The cost is the other side of that rule: a pane with no recent reading does not know your plan is nearly used up, and sends anyway while the rewrite is under the ceiling. A figure that showed a window close keeps counting at any age until that window resets, because use only grows within a window: each well-formed window is kept on its own, so a later read that fails, reports nothing, leaves that window out or carries a malformed entry takes no figure away, and neither does `/clear` or a send you declined. No figure is picked over another: every figure read is held until a read that began later reports the same kind with a reset time at least as late, and at the send any held figure whose window still runs and shows the reserve or less left is enough to ask. So the order of a response's entries and the order reads finish in do not change the answer. One case keeps a warning longer than it need be: a newer, lower reading whose reset time is reported earlier does not displace an older close one, which keeps asking until its own reported reset; the card and the question then show both figures, and say so when the newer one was for a window that has since reset. One case is outside every guard mode, this one included: a session resumed with no time of its last response cannot be told cold from warm, so its first message logs the possible price once and goes through, whatever the ceiling.
+Windows belong to individual sessions. An already-cold session waits for your next turn before pinging. A ping refused by a busy API (429, 529, 5xx) is retried after 1, 2 and 4 minutes while it can still land before the cache goes cold. With `always` on, each of your turns leaves at least a full default window (six hours at a one-hour cache, 30 minutes at five minutes), so any break shorter than that stays warm however long the session runs. `/keepwarm off` cancels the window and clears the always setting.
 
-The reading comes from this process: after each main turn the mod notes when the request that produced it was sent, and at the cold send it uses the figures Claude Code holds then (a ping or subagent may have brought newer ones), aged from that time. The figures are what the last response reported; use elsewhere since then is not in them, which is what the reserve is for. Reading another pane's figures is tracked in [#80](https://github.com/karanb192/cache-tax/issues/80).
+A window pings only for a process someone is using. A window restored from the store, armed by `always` or carried over a resume sends nothing until a person sends a message, a turn gets a response, or `/keepwarm` runs in that process, so an editor session restored with no one at it spends nothing. When the last client of an editor session detaches (for any reason), or the session ends for any reason but `/clear` and resume, the timer is cancelled and the row says `paused, no client attached`. The window stays stored; a new client, a message or a turn takes the pause off. A session a terminal draws never pauses on a remote client leaving.
 
-Fable and Mythos models are judged like any other. Fable draws on its own share of the weekly limit, which Claude Code does not report to mods, so on these models the mode cannot tell when that share is nearly used up; the line it logs says so. `/cache-tax guard limits no-fable` asks on every Fable and Mythos cold send instead, and `fable` in its place brings the default back. Each `guard limits` command sets all three, so whatever it leaves out goes back to its default (15%, $20, Fable and Mythos included): to keep a ceiling of your own while turning the switch, name both, as in `/cache-tax guard limits $30 no-fable`. On a send the ceiling alone decides, the logged line names the unseen share too.
+### What the pings cost
 
-Explicit `limits` applies with `Headless prompts: send`, like explicit `refuse`.
+`/cache-tax` shows one line for the session, `/keepwarm status` adds the last five pings, and each ping also leaves one line in the conversation:
 
-**One guard setting for every session.** The guard mode is stored once. Each session reads it when it starts, again before it decides on a cold send, and when it draws the `/cache-tax` card, so a mode you set in one pane applies in the others without a restart. Of two reads in flight the one that started later wins, and a guard command in the pane itself wins over any read that started before it or while it was being stored. The plan figures and the model are read whatever the mode, so a mode that changes while a cold send is being checked decides on complete figures.
+    pings       12 pings (1 failed) · input 24 · read 2400000 · write 0 · output 38 · $0.4900
+    50m ago ok · input 2 · read 200000 · write 0 · output 1 · $0.0400
 
-`Headless prompts: send` opts non-interactive `sdk`-origin prompts into sending immediately at the default guard setting. Claude Code uses those same fields for both `claude -p` and Agent SDK turns, so the option covers both; it cannot distinguish the CLI from an SDK host. The default, `guard`, keeps asking, or refuses once where nobody can answer. Explicit `/cache-tax guard refuse`, with or without a dollar floor, still applies with `send`; `/cache-tax guard default` clears that explicit preference. Remote human messages (`composer`, `bridge`, `unclassified` and channel origins) keep the guard, even in a non-interactive host. Background notifications and scheduled prompts are sent with the price logged because no person can resend them.
-
-A headless refusal returns its reason and logs it to the transcript/debug log. Use Claude Code's `--debug-file` when diagnosing a script. The mod API cannot set the process exit code or write a refusal to stderr; a refusal need not produce a nonzero exit or a reason on stdout. An opted-in run that hits a dollar floor must still be retried deliberately.
-
-By default, a detected cold write automatically arms at least three hours of keepwarm, the always window (six hours unless you set another) with `always` on, and prints what it cost; the Auto keepwarm [option](#options) turns the automatic part off. `/cache-tax` shows the current cache estimate, warming window and this session's cold-write tally.
-
-The tally follows cache receipts. For each request, it estimates the old context written again as the smaller of the reported write and the prior context minus the reported read. A missing tail smaller than 10% of the read is treated as a cache hit. New content on a hit does not count or arm keepwarm; a substantial partial rewrite still can. Each rewrite uses that request's model and price tier.
-
-The card also totals the main conversation’s cache tokens read and written across completed turns. Repeated reads in a multi-request turn count each time. Warming pings have a separate line with their receipt count and estimated list-price cost, including usage returned by a failed fork. A failed attempt reporting zero tokens and a ping without a receipt add nothing. If only some receipts have a price, the card shows their estimated cost and how many receipts are unpriced. Both lines start fresh on process restart, `/clear` or a switch to another conversation. They survive compaction and `/keepwarm off`. Subagent turns are excluded.
-
-If the host reports only summed turn usage, the estimate can miss a rewrite hidden by later cache reads, and a turn that compacted is left unscored without per-request receipts.
-
-When a guard-allowed send has no detected rewrite, a completion note explains that no automatic cold-write window was opened, or names the existing warming state. This does not confirm the server's cache state from summed usage. A cold-write completion interrupted by `/clear` cannot open its automatic window in the replacement conversation.
-
-Preparing or skipping a compaction leaves warming alone. An applied compaction pauses it until a main request reads or writes the new prefix. An armed window can then resume pinging while the turn waits on a tool or user answer. Summary writes stay out of the tally; a rewrite paid before compaction retains its original context and price.
-
-Windows belong to individual sessions. An already-cold session waits for your next turn before pinging, and so does a window restored after Claude Code restarts, until the new process has a turn to fork. If a ping finds nothing to fork, a one-line note says so once, and the pings start after your next message. A ping refused by a busy API (429, 529, 5xx) is retried after 1, 2 and 4 minutes while it can still land before the cache goes cold. With `always` on, each of your turns that reaches the cache leaves at least the always window (six hours by default) at the default period, subject to the idle spending limit and a successful warm readback. `/keepwarm always 24h` makes that floor 24 hours instead, for every session (1h to 168h; bare `/keepwarm always` goes back to six). The same turn brings back a window that stopped, stretches a shorter one to the always window and resets a testing period; a longer window you set stays. `/keepwarm off` in any session stops every session rolling from its next turn. A window ends at its deadline; `/keepwarm off` also cancels it and clears the always setting.
-
-After a process restart, Cache Tax can use the last confirmed warm ping to estimate the remaining time on an active window. The saved ping must match the conversation’s last real response, exact model and Claude Code build. The first returning message still uses the real response time for resend acknowledgements. Hosts that omit the resume fields or build timestamp keep their existing fallback.
-
-### A recorded warming ping
-
-![Real keepwarm status showing a 75k-token cache read at $0.02](site/assets/keepwarm-receipt.png)
-
-Sonnet 5, 16 September 2026: the status reported **75k tokens read at $0.02**. Nothing appeared in the conversation during the live run. This capture used the one-minute testing interval on 2.0.0; its card's $0.45 rewrite estimate used an older Sonnet price row, versus $0.30 for the same context with the current row. The two-cent ping is a receipt for that session, not a fixed price.
-
-## Why a short message can cost so much
-
-When the cached prefix expires, even “give me a recap” can trigger a rewrite of the old context before the answer. Cache Tax's Fable 5.1 price row compares a $20 one-hour write with a $0.25 cache read per million tokens: 80x per token, not 80x total savings. See the [pricing assumptions](#cost-and-the-plan-limit-question) and [Anthropic's price table](https://platform.claude.com/docs/en/about-claude/pricing).
-
-[Watch the 23-second overview](docs/assets/cache-cost-explainer.mp4). Its designed scenes label Fable 5.1 list prices; every terminal and status-line pixel comes from the real refusal recording and keep-warm receipt above. The refusal was recorded on 2.1.1 and the keep-warm crop on 2.0.0.
-
-New to caching? [Anthropic explains how Claude Code uses it](https://code.claude.com/docs/en/prompt-caching).
+Each figure is the usage the engine reports for the fork. Dollars are estimated from the price table at the model last seen, so a model with no row shows `n/a` while its tokens still count. A ping that billed tokens but did not answer counts as failed; a refused request that billed nothing does not count. The tally lives in memory and `/clear` empties it. It is an estimate for this session, not your invoice.
 
 ## Commands
 
-    /keepwarm               keep warm for six hours
-    /keepwarm 90m           keep warm for a window of your own, 1m to 168h (also 2h30m, 6h)
-    /keepwarm always        keep every session warm until six hours after its last turn, remembered across sessions
-    /keepwarm always 24h    the same, until 24 hours after the last turn (1h to 168h)
-    /keepwarm 6h every 2m   pinging every two minutes; a testing knob, 1m to 59m, forgotten after this window (with always on, at your next turn)
-    /keepwarm status        the warming window, next ping and last receipt
-    /keepwarm off           stop, forget the window, and turn always off
-    /cache-tax              the card
-    /cache-tax guard warn   show the price and send (the hook's default)
-    /cache-tax guard default
-                            restore the default guard and let Headless prompts control non-interactive SDK sends
-    /cache-tax guard refuse ask before a cold send, overriding Headless prompts: send
-    /cache-tax guard refuse 5
-                            ask only at $5 or more; below that, show the price and send
-    /cache-tax guard limits ask when a reported plan window has 15% or less left or the rewrite is $20 or more; otherwise send
-    /cache-tax guard limits 20% $30
-    /cache-tax guard limits no-fable   also ask on every Fable and Mythos cold send
-                            the same with your own reserve and ceiling
-    /cache-tax guard test   ask once on the next prompt you send as if the cache were cold, priced at this session's context; the test scores nothing, a send into a really cold cache is scored as usual
+```text
+/keepwarm               keep warm for the default window (six hours at a one-hour cache, 30 minutes at five minutes)
+/keepwarm 90m           keep warm for a window of your own (also 2h30m, 6h)
+/keepwarm always        keep every session warm until a full window after its last turn, remembered across sessions
+/keepwarm 6h every 2m   ping every two minutes; a testing knob, from 1m up to one minute below the cache lifetime, forgotten after this window
+/keepwarm status        the warming window, next ping, and this session's pings
+/keepwarm off           stop, forget the window, and turn always off
+/cache-tax              the card, with the session's ping total
+/cache-tax ttl 5m       assume a five-minute main cache (also 1h, or auto to read your Claude Code settings)
+/cache-tax guard warn   show the price and send
+/cache-tax guard refuse drop a cold send once, the resend goes through (the default)
+```
 
-`/keepwarm` rejects extra words, invalid durations and windows outside the limits without changing the current warming window. It also discards invalid or overlong stored deadlines on startup. A window that ends before its first ping is due says so in its reply.
+The refusal, verbatim:
 
-The question, verbatim, with **Send anyway ($4.01)** and **Don't send** beneath it:
+    cache-tax: the prompt cache went cold 2h00m ago. Sending this re-writes up to 200,502 tokens at $4/MTok = $0.8020 (a warm turn would have cost $0.0400). Send it again to pay it, and keepwarm will then hold the cache for 3h00m. Or /clear and start from a note.
 
-    cache-tax: the prompt cache went cold 2h00m ago. Sending this re-writes up to 200,502 tokens at $20/MTok = $4.01 (a warm turn would have cost $0.05). Don't send saves $4.01; after Send anyway, keepwarm is armed for up to 3h00m. The cache read alone is about $0.05 per ping. Pings may stop sooner at the idle spending limit, leaving the cache to go cold. Send it anyway?
+The figure is an upper bound. The context count the engine reports for a resumed session includes the last response's output, and the mod has no separate output count to subtract.
 
-When the question is dismissed or a guarded headless run cannot show it, the refusal appears instead, and the resend goes through:
-
-    cache-tax: the prompt cache went cold 2h00m ago. Sending this re-writes up to 200,502 tokens at $20/MTok = $4.01 (a warm turn would have cost $0.05). Send it again to pay it, and keepwarm will be armed for up to 3h00m, but may stop sooner at the idle spending limit. Or /clear and start from a note.
-
-The figure is an upper bound. The context count the engine reports for a resumed session is the last response's input, cache read, cache write and output together, and the resume payload carries no separate output count to take off; on one 15-day-old session the guard said 330,316 tokens and $6.61 and the write that followed was 314k tokens, $6.28.
-
-While keepwarm is armed, the terminal and Desktop Code tab show a row above the prompt, unless Display is `status`. Terminals use a bold `[>]` text icon with the state color. Desktop shows the Cache Tax cube, with a green lid for warm, orange for cold, and grey before the first turn or after compaction. The bold state label matches; the timer and receipt text use normal weight. A nonempty `NO_COLOR` selects a bold text icon on both surfaces and removes the state color. Both display choices say `warm`, `cold` or `unknown`, so color is never the only signal. These states use the same one-hour clock as `/cache-tax`; they are estimates, not a live server cache check.
-
-Once the mod knows the context size, the armed display adds the token count and the estimated list price to rewrite that context at the one-hour rate. An unpriced model shows only the token count. After compaction, these figures resume when a request establishes the new context.
-
-The row and plain status fallback refresh once a minute while keepwarm is armed, including while idle. Refreshing only updates the display; it sends no model request.
-
-The row includes the warming window, next ping and last readback. A stopped loop shows a neutral symbol and its reason. `/keepwarm off` or an expired window removes the row. Surveys temporarily take priority, and other mods' content stays in the band. Display `status` shows the same labelled text in the status entry; surfaces without a band keep the plain status text when Display remains `band`.
-
-The Desktop cube and the terminal's cold-state color follow Claude's light or dark theme. The embedded SVGs come from the website's official assets; maintainers can regenerate them with `python3 tools/generate-status-icons.py`. No image files are read or fetched at runtime.
-
-The mod reads the theme and `NO_COLOR` once when the session starts. Accepted theme changes update the icon immediately; ordinary redraws do not reread either setting. Set `NO_COLOR` before starting the session.
-
-## Both forms installed
-
-The hook and the mod share a name and a job, so having both means two guards on every cold send. The mod checks at session start whether the hook's `/cache-tax:status` command exists and says so once. Keep one guard. The hook remains an option for people who prefer settings hooks. Before uninstalling it, check your status line: the 🧊 row wired to `cache-tax.js` comes from the hook's files. This mod draws above the prompt while keepwarm is armed; it does not replace your shell status line.
+While keepwarm is armed, the terminal, the Desktop Code tab and the VS Code extension show a row above the prompt with the Cache Tax cube. Its lid is green for warm, orange for cold, and grey before the first turn or after compaction. The row also says `warm`, `cold` or `unknown`, so color is never the only signal, and includes the warming window, next ping and last readback. A stopped loop shows a neutral symbol and its reason. `/keepwarm off` or an expired window removes the row. Ghostty and kitty can draw the image; other terminals and the VS Code extension show `[>]`. These states use the same clock as `/cache-tax`; they are estimates, not a live server cache check.
 
 ## What it can reach
 
-Validated on Claude Code 2.1.312:
+Validated on Claude Code 2.1.304:
 
     ❯ ./register.ts hooks: config.set{key=theme}, ui.render{component=AbovePrompt}, session.start, session.end, classic.SessionStart, command.run{command=keepwarm}, command.run{command=cache-tax}, prompt.submit, turn.step, turn.complete, session.compact
-    ❯ ./register.ts calls: $.clock.after (via arm, ping), $.clock.every (via updateStatus), $.clock.now, $.command.list, $.command.register, $.config.list, $.env.get, $.model.fork (via ping), $.session.id (via reseat, seat), $.session.model, $.session.usage, $.session.version (via seat), $.store.delete, $.store.get, $.store.set, $.ui.ask (via ask), $.ui.invalidate, $.ui.log, $.ui.resolve, $.ui.status
-    ❯ ./register.ts env reads: NO_COLOR
+    ❯ ./register.ts calls: $.clock.after (via arm, ping), $.clock.now, $.command.list, $.command.register, $.config.list, $.env.get, $.model.fork (via ping), $.session.id (via reseat, seat), $.session.model (via seat), $.session.usage, $.store.delete (via endConversation, prune, startWindow, stop), $.store.get, $.store.set, $.ui.invalidate, $.ui.log, $.ui.resolve, $.ui.status
+    ❯ ./register.ts env reads: NO_COLOR, CLAUDE_CODE_ENTRYPOINT, FORCE_PROMPT_CACHING_5M, CLAUDE_CODE_PROMPT_CACHE_TTL, ENABLE_PROMPT_CACHING_1H
 
 Reach L2, drives Claude. Sees every prompt you type, every model request's timing and every answer's token counts.
 
-The same scan is on [cache-tax's page in Awesome Claude Code Mods](https://mods.aidojo.si/mods/karanb192--cache-tax--cache-tax/), which records what thousands of other mods can reach.
-
     Threat model for cache-tax (reach L2, drives Claude)
-    1. Reads:    of each prompt, whether it starts with a slash and nothing else (the text is passed on untouched, never kept, never logged); the time; the token counts and model id the engine already holds on turn.complete and on the fork's reply; the resume fields Claude Code computes for settings hooks; the command list and Claude Code’s version and build timestamp; the session id, the session's model and the engine's own context figure and start time, once per conversation the process runs, the weekly and five-hour plan-limit figures (percentage used and reset time) the engine reports after each main turn, and again before a guarded cold send that a person sent, kept in memory and never written to `$.store` (the send log line and the question show them, so they can appear in the transcript and a headless host's log), and the model again before pricing a cold send and before each ping; the stored guard mode, at start and again before such a send and the `/cache-tax` card; the reason and session id of a conversation ending under /clear or an in-process resume; each main request's message count; from its own $.store, the keepwarm deadline, ping period and last warm ping clock keyed by session id, plus the global always switch (and its window) and guard mode with its dollar floor; at load, its Auto keepwarm, Display, Ping floor and Headless prompts options; whether the session starts interactive
-    2. Runs:     one $.model.fork per idle stretch inside a keepwarm window, one per ping period (50 minutes unless the testing knob set it, floor 1 minute), never outside the window, never onto a cache the mod already knows is cold, never after a readback that read nothing or wrote at least a tenth of what it read, when prices and receipts are known, only while observed idle spend plus the next estimated ping stays below the rewrite cost divided by Ping floor (0 disables the limit); one question in Claude Code's own dialog before a cold send goes out, or on the next prompt after /cache-tax guard test
+    1. Reads:    of each prompt, whether it starts with a slash and nothing else (the text is passed on untouched, never kept, never logged); the time; the token counts and model id the engine already holds on turn.complete and on the fork's reply; the resume fields Claude Code computes for settings hooks; the command list; the session id, the session's model and the engine's own context figure and start time, once per conversation the process runs; the reason and session id of a conversation ending under /clear or an in-process resume; each main request's message count; from its own $.store, the keepwarm deadline and the ping period keyed by session id, plus the global always switch and guard mode
+    2. Runs:     one $.model.fork per idle stretch inside a keepwarm window, one per ping period (50 minutes at a one-hour cache, 4 minutes at five, unless the testing knob set it, floor 1 minute), never outside the window, never onto a cache the mod already knows is cold, never after a readback that read nothing or wrote at least a tenth of what it read
     3. Sends:    nothing leaves the machine except the fork, an API request over the session's own transcript with a fixed one-line prompt
-    4. Persists: in $.store, the keepwarm deadline and the ping period under this session's id (with always on, rewritten after each turn), the last confirmed warm ping’s request time, preceding real response time, exact model and build under the same session id, and the always switch (true, or its window in milliseconds) and the guard mode (a dollar floor is stored in its place, and limits as its reserve, ceiling and Fable and Mythos switch) for every session; after a refusal, the time of the last response under this session's id, so a resend from a new process (claude -p starts one per turn) goes through, deleted by that resend or /clear; a window that has ended is deleted at stop and at this session's next start, together with the bare keys of a 2.1.0 store; another session's keys are never deleted here, because a read followed by a delete cannot be made atomic against that session renewing its window, so a session that armed keepwarm and never came back can leave its window and warm-ping keys behind; the session's main cache-token totals, ping receipt count and estimated spend, cold-write tally, up to five warm ping receipts and idle ping spend live in memory and die with the process
-    5. Hostile input: the only text it parses is the argument of its two commands, matched against a duration regex, a dollar amount and a few literals; the dialog's answer is only compared with its own two labels; of the prompt text only the first non-blank character is inspected, for a slash; tool results and files never reach a branch; the fork's prompt is a constant, so nothing crafted can be sent through it; the guard only ever drops the user's own message: after Don't send the resend is asked about again, and after a dismissed or unanswerable question the resend is unconditional; if a hook throws, the engine skips it and the message enters unguarded, with one dim line
+    4. Persists: in $.store, the keepwarm deadline and the ping period under this session's id (with always on, rewritten after each turn), and the always switch, the guard mode and the cache lifetime pinned with `/cache-tax ttl` for every session; a window that has ended is deleted at stop and at this session's next start, together with the bare keys of a 2.1.0 store; another session's keys are never deleted here, because a read followed by a delete cannot be made atomic against that session renewing its window, so a session that armed keepwarm and never came back leaves two small keys behind; the session's cold-write tally lives in memory and dies with the session
+    5. Hostile input: the only text it parses is the argument of its two commands, matched against a duration regex and a few fixed literals (`off`, `always`, `status`, `every`, `ttl`, `guard`, `5m`, `1h`, `auto`, `warn`, `refuse`); of the prompt text only the first non-blank character is inspected, for a slash; tool results and files never reach a branch; the fork's prompt is a constant, so nothing crafted can be sent through it; a refusal only ever drops the user's own message, and the resend is unconditional; if a hook throws, the engine skips it and the message enters unguarded, with one dim line
 
 ## Cost and the plan-limit question
 
-Prices are the list table, where Fable 5.1 reads at $0.25, writes the 1h tier at $20 and answers at $50 per million tokens; Fable 5.2 ($0.20, $16, $40) and Sonnet 5 ($0.20, $4, $10) have their own rows. Only listed versions are priced: a model newer than the table shows `n/a` for dollars and one line saying it has no price row yet, and it never takes an older model's rate. On an API key the arithmetic is plain. A ping bills the cache read, its own few uncached tokens at the base rate, and whatever the model says back at the output rate; the displayed ping cost counts all of it, since a fork takes no output cap and a model at high effort may think before it says "warm". A comeback after the lapse is a write. The card prints the read-only upper bound for your model, 80 pings on Fable 5.1, with the idle that covers at the current ping period; a real ping costs a little more than a read, so the true break-even sits below that number. On a subscription the dollars are a yardstick, not the bill, and how a cache read weighs against the 5-hour and weekly limits is not documented anywhere I could find. Watch the rate-limit row of your status line during the first window.
+Prices are the table in `hooks/constants.ts` (`PRICES`): the rates per million tokens for input, five-minute cache write, cache read and output, for Haiku 5.5, Sonnet 5.5, GPT-6 Luna and three models that cannot write a cache (DeepSeek V4 Flash, V4.1 Flash, FW GLM 5.3 Flash), which bill a cold send as plain input. The one-hour write is computed as twice the input. A model with no row shows `n/a`; add a row to price it.
+
+A ping bills the cache read, its own few uncached tokens at the base rate, and whatever the model says back at the output rate; the displayed ping cost counts all of it. A comeback after the lapse is a write. `/cache-tax` prints a break-even for your model: the number of pings at the read rate that cost as much as one cold write, with the idle time that covers. A real ping costs a little more than a read, so the true break-even sits below that number.
+
+On a subscription the dollars are a yardstick, not the bill, and how a cache read weighs against the 5-hour and weekly limits is not documented. Watch the rate-limit row of your status line during the first window.
 
 ## Limits
 
 - Mods require Claude Code 2.1.287+. They are on by default, but local settings, safe mode or organization policy can prevent them from loading. See [mod controls](https://code.claude.com/docs/en/plugins/mods/overview#turn-mods-on-or-off).
-- The 50-minute schedule needs a one-hour main cache. Included subscription usage has it by default. Other billing paths need [`promptCacheTtl`](https://code.claude.com/docs/en/prompt-caching#choose-the-ttl-yourself) set to `"1h"`.
-- One transcript-verified return at the default interval, Fable 5.1 on a subscription, 19 September 2026: `/keepwarm` armed at minute 42 of a break, the ping fired at minute 50 and read 157k, and the message sent at minute 62 read 156,886 tokens from cache and wrote 2,255. Claude Code's own cache countdown reset to 58 minutes after the ping, so the fork carried the one-hour TTL. One run, one configuration: it shows the ping kept that cache alive past the hour, not net savings for every setup. Claude Code documents forks in its non-main request bucket, normally five minutes. In this run, the fork still read the one-hour session prefix and reset the native countdown. That is observed behavior in one configuration, not proof that every provider handles the buckets identically.
-- A ping that reads warm proves the cache was warm then. Prefix changes can invalidate the cache regardless of time. The exact effect depends on the model and when Claude Code applies the change; see [Claude Code's cache behavior](https://code.claude.com/docs/en/prompt-caching).
+- Cache lifetime: the mod follows `FORCE_PROMPT_CACHING_5M`, `CLAUDE_CODE_PROMPT_CACHE_TTL`, `promptCacheTtl` and `ENABLE_PROMPT_CACHING_1H` (Claude Code's own order), or a value pinned with `/cache-tax ttl 5m|1h`; `/cache-tax ttl auto` goes back to reading them. When nothing sets one it assumes five minutes. It then pings every 4 minutes, prices writes at the five-minute rate, and defaults to a one-hour window (30 minutes after a cold write), because a ping every 4 minutes is fifteen reads an hour. A failed ping cannot be retried inside the one-minute margin, so one busy API response stops the window. The pin only tells the mod what Claude Code does; it changes no setting.
+- The 50-minute schedule needs a one-hour main cache. Other billing paths need `promptCacheTtl` set to `"1h"`.
+- A ping that reads warm proves the cache was warm then. Prefix changes can invalidate the cache regardless of time; see [Claude Code's cache behavior](https://code.claude.com/docs/en/prompt-caching).
+- The refusal's token count is an upper bound: it is the context the engine reports for the last response, which on a resume includes that response's output.
+- Context size is the engine's live window figure. A turn's own usage is its responses summed, so it is only the fallback where the host reports no live figure.
+- The cold-write tally is per session and in memory; `/clear` empties it.
 - Resume fields let the guard check the first ordinary send after resuming. If those fields are absent, the first turn seeds its clock and context.
-- On Team and Enterprise accounts a managed plugin seated above this mod handles the classic events and compaction and continues beneath it, so they never reach the mod. It then learns a `/clear` from the session's end, so keepwarm stops and the new conversation gets its own window; a resumed transcript's context from the engine's figures, with no time of its last response, so from an hour after that transcript's first launch the first message logs what a cold send would cost instead of refusing; and a compaction from a request over fewer than half the previous one's messages (a rewind takes a few off, a summary replaces tens), so a ping or a send between the compaction and that request still sees the old context. The summary written after a compaction is never scored as a cold write; a cold write the same turn paid before it still is, when the host reports usage per request. A window carried through an in-process resume moves to the new session's keys.
-- The guard's token count is an upper bound: it is the context the engine reports for the last response, which on a resume includes that response's output, and the mod has no separate output count to subtract.
-- The cold-write tally is per session and in memory; /clear empties it.
-- Context size is the engine's live window figure. A turn's own usage is its responses summed, which on a ten-step turn is ten reads of the context, so it is only the fallback where the host reports no live figure.
+- On Team and Enterprise accounts a managed plugin seated above this mod handles the classic events and compaction and continues beneath it, so they never reach the mod. It then learns a `/clear` from the session's end, so keepwarm stops and the new conversation gets its own window. A resumed transcript's context comes from the engine's figures with no time of its last response, so from an hour after that transcript's first launch the first message logs what a cold send would cost instead of refusing. A compaction is detected from a request over fewer than half the previous one's messages, so a ping or a send between the compaction and that request still sees the old context.
 
 ## Local development
 
 From a local checkout, load it for one session:
 
-    claude --plugin-dir .
+```sh
+claude --plugin-dir .
+```
 
-To keep it installed, use the [marketplace commands](#install).
+To keep it installed from a local checkout, add the folder as a marketplace:
 
-Sending a change? [CONTRIBUTING.md](CONTRIBUTING.md) says what evidence a PR needs.
+```sh
+claude plugin marketplace add /path/to/cache-tax
+claude plugin install cache-tax@cache-tax-mod
+```
+
+Check the manifests with `claude plugin validate .`.
 
 ## Prove it on your own session
 
 The mock-clock tests prove the timer, the guard and the scoring, not that a fork hits the main cache. One ping proves that, and it costs a cache read plus the answer. In any warm session:
 
-    > Reply with one word: ready
-    > /keepwarm 1h every 1m
+```text
+Reply with one word: ready
+/keepwarm 1h every 1m
+```
 
-Watch the row above the prompt after a minute, or the status entry when Display is `status` or the surface has no band. `last ping read 20k $0.01` reports the fork's readback. `keepwarm stopped: the ping read ... and wrote ...` means the readback did not meet the warm threshold; the loop has stopped. `API busy, ping retry 1 of 3` means a 429, 529 or 5xx is being retried; the loop stops if the API is still busy after three retries or a minute before the cache goes cold. `nothing to fork yet` means the process has no conversation to fork, as after a restart; the window waits for your next message. Any other API error, an interruption or an empty reply stops the loop with a reason. Older engines that return null show a combined cold-snapshot or API-failure message. Finish with `/keepwarm off`. This short check establishes a cache read, not retention across the default 50-minute interval.
+Watch the row above the prompt after a minute. Possible outcomes:
+
+- `last ping read 20000 $0.0100`: the fork's readback; the cache was hit.
+- `keepwarm stopped: the ping read ... and wrote ...`: the readback did not meet the warm threshold and the loop stopped.
+- `API busy, ping retry 1 of 3`: a 429, 529 or 5xx is being retried; the loop stops if the API is still busy after three retries.
+- `nothing to fork yet`: the process has no conversation to fork, as after a restart; the window waits for your next message.
+
+Finish with `/keepwarm off`. This short check establishes a cache read, not retention across the default interval.
 
 ## Tests and typecheck
 
@@ -248,40 +166,16 @@ claude plugin validate .claude-plugin/plugin.json
 claude plugin test .
 ```
 
-The [476 tests](tests/register.test.ts) use a mock clock and engine. They cover:
+The [200 tests](tests) use a mock clock and engine. They cover the guard, keepwarm windows and timers, per-session state, managed plugins above the mod, pricing, the indicator, ping cost tally and fork failures. They check the element tree, not native terminal pixels, and do not validate server-side cache retention.
 
-- **Auto keepwarm option:** off scores a paid cold write without arming keepwarm and says so in the refusal and the question; a window armed by hand is promised until its deadline and keeps pinging; always still renews for six hours.
-- **Ping floor option:** cumulative spend stops a long break, a main turn resets it, re-arming cannot reset it, a recent cheap receipt survives an expensive outlier, a model switch is priced before the next ping, and an off command during the model read cancels that ping. A ping billed across a stop still counts, one finishing after a turn does not, and an errored turn keeps the skip. Existing skip, compaction, clear, unknown-context and disabled-limit coverage remains.
-- **Headless prompts option:** opt-in for non-interactive SDK prompts, SDK dialog answers, interactive SDK and remote human guards, explicit refusal and dollar floors, resetting to default, and a prompt arriving while stored preferences are still loading.
-- **Limits guard:** the 84/85/86% boundary, the overage spend limit ignored, the ceiling at and above the price, an unpriced model selected just before the send, a Fable or Mythos model sent with a note on the share it cannot see, held to the same reserve, named on a ceiling-only send too, and asked about under `no-fable`, every command setting all three, the ceiling deciding alone with no reading, a six-hour-old weekly figure, a five-hour figure past 30 minutes, a reset window and a newer empty reading, a window that was close still asking when its figure is old, when the usage lookup fails at the send, when a later read leaves it out or reports nothing, when the send that saw it was declined and when the rest of the reading is malformed or missing, until it resets, a late read adding a window and never replacing a newer figure, the read that begins last deciding, a figure one prompt read used by another whose lookup fails, `/clear` during a read, an entry already reset beside or after a running one, a window used past its limit, a reset that passes while a finished turn waits, a reset time reported a second or six minutes apart, the entries of one response in any order, a lower reading with an earlier or equal reset time beside an older close one, on the card and in the question, a slow usage read that leaves the cache clock alone, `/clear`, unattended prompts, Don't send, Headless prompts: send, a malformed stored record, a stored read that resolves after a newer command, newer figures held at the send, a reading dated by its request rather than the end of a long turn, a late usage read and a turn that finishes late, a conversation that changes while the model is read, a usage or model change during the refusal read, a failed refusal read, two prompts in flight on one refusal, a dismissal's single resend, deleted before it is sent and dropped if the conversation changed meanwhile, a failed or empty model lookup (no price on the question or its button), a close window that resets during the lookup, and a model switched while the clock is read under a dollar floor.
-- **One setting for every pane:** a mode another pane stored used at the next cold send and on the card, a guard command here winning over a stored mode still being read, a failed read leaving the mode alone, a startup read that finishes after the read at a send, two reads in flight resolving in either order, a read begun while a guard command was still storing, a mode that changes while the model is read, a `guard limits` command that does not depend on the stored setting, and the headless opt-in waiting for the stored mode.
-- **Guard:** the Send anyway / Don't send question, its dismissed fallback and the guard test, refuse once and resend, including from a new process and after an API error with no response, warn mode, a dollar floor (under it, at it, an unpriced model, a model switched since the last turn), slash commands, small contexts, prompts nobody typed, resume seeding and cold-write scoring.
-- **Warming:** command defaults and refused windows and periods, always/off, always with its own window and the windows it refuses, always after `/clear`, always rolling from the last turn, idle resets, usage-based stopping, cold-window expiry and delayed timers after sleep.
-- **Session state:** isolated store keys, restored windows, legacy cleanup, clear/compaction resets and subagent isolation. A clear during an automatic window's clock or store wait cannot arm the next conversation or erase its manual window.
-- **Compaction readiness:** preparing or skipping a summary leaves warming alone. After an applied compaction, a main response that reads or writes cache lets warming resume while the turn waits on tools or a user answer. Summary writes stay out of the cold-write tally; failed requests and stale responses after a clear, stop or newer compaction cannot restart pings.
-- **Managed plugins above the mod:** `/clear`, resume, a restored window and compaction with the classic and compaction events continued beneath the user tier, the same events delivered twice or out of order without a second window, warning or reset, a window and a model change carried through an in-process resume, a transcript that turns old enough to be cold after its resume, a rewind told apart from a compaction, a summary write that is no cold write beside a cold write that is (a guarded send compacted before its first request, two compactions in one turn), an end of the old conversation that overlaps or outlasts the classic resume, and a `/keepwarm` run before the host reports the next conversation's id.
-- **Pricing and display:** a row for every listed model in its dated, provider and display-name spellings, no borrowed row for a version the table does not list, a cold write with no price row counted apart from the dollar total, the Haiku 5.5 long-prompt tier priced per request, a long warm turn whose requests together write half the context kept apart from a cold write, guarded cache hits and large pastes left unscored, partial rewrites separated from new content, later reads that cannot hide a per-request miss, old receipts dropped across a held request or context read during clear, Opus 4 and 4.1 apart from Opus 4.5, output and uncached input costs, context counts, duration formatting and the read-only break-even figure.
-- **Indicator:** terminal text icons without image elements, desktop SVGs, theme selection, warm/cold transitions, resume, compaction, clear, expiry, surveys, other mods' content and `NO_COLOR` fallback.
-- **Display option:** `band` draws the row; `status` moves the text, including its cache-tax and state label, to the status entry on terminal and Desktop surfaces with no row. Any other value, such as an old `off`, falls back to the row.
-- **Preferences:** one read per session, immediate theme updates, denied changes and the effective theme returned by the settings writer.
-- **Fork failures:** a busy API is retried while the cache is warm, a retry that wakes too late is dropped, nothing to fork waits for the next turn, one ping is out at a time, a reply that lands after a request, `/clear` or compaction is discarded, and other failures and the null result returned by older releases stop without retrying.
+To typecheck, load this plugin from the repository root to generate declarations in `.claude-plugin/types/` (kept untracked):
 
-The render tests check the element tree, not native terminal or desktop pixels. They do not validate server-side cache retention. See [the live check](#prove-it-on-your-own-session).
+```sh
+claude --plugin-dir .
+```
 
-### Typecheck
-
-Load this checkout with `claude --plugin-dir .` to generate declarations beside the plugin. Then, from the repository root:
+Then:
 
 ```sh
 npx -p typescript tsc -p .
 ```
-
-Generated declarations live in `.claude-plugin/types/`. Keep them untracked.
-
-## Reading the state from another mod
-
-cache-tax adds a read-only `$.cacheTax.status()` to the mods API, so a status band can show keepwarm without parsing `/cache-tax`. It is experimental until 3.0: fields may change in a minor release. `cold` is the same one-hour estimate `/cache-tax` shows, not a check of the server's cache. It resolves to `{ keepwarm: 'on' | 'off' | 'stopped', leftMs, always, alwaysMs, autoWarm, guard, guardFloorUsd, guardLimits, cold, stopped, coldWrites, pingSkipped, idlePingUsd }` (`guardLimits` is `{ reservePercent, ceilingUsd, fableAndMythos }` under `/cache-tax guard limits`, otherwise null; `guard` stays `refuse` there); the types are in `types/index.d.ts`. Where cache-tax is not installed there is no `$.cacheTax`, so a caller wraps the call in `try`/`catch`.
-
-## More Claude Code mods
-
-cache-tax is one of the [prompt cache mods for Claude Code](https://mods.aidojo.si/topics/prompt-cache/) listed in [Awesome Claude Code Mods](https://github.com/karanb192/awesome-claude-code-mods). Browse the full catalogue at [mods.aidojo.si](https://mods.aidojo.si/) to find a mod by task and see what it can access before you install it.
