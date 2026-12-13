@@ -3,7 +3,7 @@ import { BIG_TOKENS, KEY_ALWAYS, KEY_DEADLINE, KEY_EVERY, MAX_RETRIES, MIN_PING_
 import type { PingStatus, ResumeFields, State, Ttl } from './types'
 import { fmtDuration, fmtTok, fmtUsd } from './format'
 import { autoWarm, defaultWindow, pingAfter, ttlOf } from './ttl'
-import { coldUsd, pingUsd, priceOf } from './pricing'
+import { coldUsd, pingUsd, priceOf, promptTokens } from './pricing'
 import { emptyPingTally, pingLogText, recordPing } from './ping-log'
 import { isCold, updateStatus } from './status'
 
@@ -267,7 +267,7 @@ export async function ping($: EngineInterface, s: State) {
     return stop($, s, reason + afterRetries(s.retries))
   }
   const u = reply.usage
-  const price = priceOf(s.lastModel, s.ttl)
+  const price = priceOf(s.lastModel, s.ttl, promptTokens(u))
   // A warm ping reads the prefix and writes only its own message; a write of a tenth of the read or more means the prefix broke.
   const warm = u.cache_read_input_tokens > 0 && u.cache_creation_input_tokens < WARM_WRITE_RATIO * u.cache_read_input_tokens
   const usd = price ? pingUsd(u, price) : null

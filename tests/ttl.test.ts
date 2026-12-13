@@ -89,7 +89,7 @@ describe('cache ttl', () => {
     await $.turn.complete(turn())
     await clock.advance(6 * MIN)
     const r = await $.prompt.submit(prompt('recap'))
-    expect(r.drop).toMatch(/went cold 1m ago\. Sending this re-writes up to 200,502 tokens at \$2\.5\/MTok = \$0\.5013 \(a warm turn would have cost \$0\.0401\)/)
+    expect(r.drop).toMatch(/went cold 1m ago\. Sending this re-writes up to 200,502 tokens at \$2\.5\/MTok = \$0\.5013 \(a warm turn would have cost \$0\.0201\)/)
   })
 
   test('at five minutes a cache four minutes old is still warm', async ($, on) => {

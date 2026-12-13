@@ -159,6 +159,31 @@ describe('per-request pricing and window extension', () => {
     for await (const c of $.turn.step({ turnId: 'comeback', index, model: 'claude-haiku-5-5', messageCount: 2 })) void c
   }
 
+  test('each request takes the Haiku tier of its own prompt, not of the turn\'s sum', async ($, on) => {
+    const clock = mock.clock(on, { now: START })
+    world(on, [], { steps: [haiku(0, 80000), haiku(0, 80000)] })
+    await $.session.start(session)
+    await $.command.run(run('cache-tax', 'guard warn'))
+    await $.turn.complete(turn({ usage: haiku(0, 90000) }))
+    await clock.advance(2 * HOUR)
+    await step($, 0)
+    await step($, 1)
+    // Two prompts of 80,000, each under 100k, at $0.20: not one of 160,000 at $1.
+    await $.turn.complete(turn({ usage: haiku(0, 160000) }))
+    expect((await $.command.run(run('cache-tax', ''))).text).toMatch(/session     1 cold write paid, \$0\.0320/)
+  })
+
+  test('a ping is priced at the tier of the prompt it sent', async ($, on) => {
+    const clock = mock.clock(on, { now: START })
+    world(on, [{ read: 80000, write: 0 }], { live: { tokens: 80000 } })
+    await $.session.start(session)
+    await $.turn.complete(turn({ usage: haiku(80000, 0) }))
+    await $.command.run(run('keepwarm', ''))
+    await clock.advance(50 * MIN)
+    // 80,000 read at $0.01, not at the long-prompt $0.05.
+    expect((await $.command.run(run('cache-tax', ''))).text).toMatch(/pings       1 ping · input 2 · read 80000 · write 0 · output 1 · \$0\.0008/)
+  })
+
   test('a turn\'s writes are priced per request, each at its own model\'s rate', async ($, on) => {
     const clock = mock.clock(on, { now: START })
     const sonnet = usage({ model: 'claude-sonnet-5-5', cache_read_input_tokens: 0, cache_creation_input_tokens: 100000 })
@@ -475,11 +500,11 @@ describe('ping cost tally', () => {
     await clock.advance(50 * MIN)
     await clock.advance(50 * MIN)
     const card = await $.command.run(run('cache-tax', ''))
-    expect(card.text).toMatch(/pings       2 pings · input 4 · read 400000 · write 0 · output 6 · \$0\.0801/)
+    expect(card.text).toMatch(/pings       2 pings · input 4 · read 400000 · write 0 · output 6 · \$0\.0401/)
     const status = (await $.command.run(run('keepwarm', 'status'))).text
     expect(status).toMatch(/\npings 2 pings · input 4 · read 400000/)
-    expect(status).toMatch(/\n  50m ago ok · input 2 · read 200000 · write 0 · output 1 · \$0\.0400/)
-    expect(status).toMatch(/\n  0m ago ok · input 2 · read 200000 · write 0 · output 5 · \$0\.0401/)
+    expect(status).toMatch(/\n  50m ago ok · input 2 · read 200000 · write 0 · output 1 · \$0\.0200/)
+    expect(status).toMatch(/\n  0m ago ok · input 2 · read 200000 · write 0 · output 5 · \$0\.0201/)
   })
 
   test('before any ping the card says none and the status stays a single line', async ($, on) => {
@@ -526,7 +551,7 @@ describe('ping cost tally', () => {
     await $.turn.complete(turn())
     await $.command.run(run('keepwarm', '3h'))
     await clock.advance(50 * MIN)
-    expect((await $.command.run(run('cache-tax', ''))).text).toMatch(/pings       1 ping \(1 failed\) · input 2 · read 200000 · write 0 · output 30 · \$0\.0403/)
+    expect((await $.command.run(run('cache-tax', ''))).text).toMatch(/pings       1 ping \(1 failed\) · input 2 · read 200000 · write 0 · output 30 · \$0\.0203/)
     expect((await $.command.run(run('keepwarm', 'status'))).text).toMatch(/\n  0m ago failed \(empty\) · input 2 · read 200000/)
   })
 
@@ -537,7 +562,7 @@ describe('ping cost tally', () => {
     await $.turn.complete(turn())
     await $.command.run(run('keepwarm', '3h'))
     await clock.advance(50 * MIN)
-    expect((await $.command.run(run('cache-tax', ''))).text).toMatch(/pings       1 ping \(1 failed\) · input 0 · read 100000 · write 0 · output 0 · \$0\.0200/)
+    expect((await $.command.run(run('cache-tax', ''))).text).toMatch(/pings       1 ping \(1 failed\) · input 0 · read 100000 · write 0 · output 0 · \$0\.0100/)
   })
 
   test('a refused request that billed nothing is retried and never counted', async ($, on) => {
@@ -584,9 +609,9 @@ describe('ping cost tally', () => {
     await $.command.run(run('keepwarm', '6h'))
     await clock.advance(50 * MIN)
     const pingLines = () => w.logs.filter(l => l.startsWith('cache-tax ping #'))
-    expect(pingLines()).toEqual(['cache-tax ping #1 ok · claude-sonnet-5-5 · input 2 · read 200000 · write 0 · output 1 · $0.0400 · session 1 so far · $0.0400'])
+    expect(pingLines()).toEqual(['cache-tax ping #1 ok · claude-sonnet-5-5 · input 2 · read 200000 · write 0 · output 1 · $0.0200 · session 1 so far · $0.0200'])
     await clock.advance(50 * MIN)
-    expect(pingLines().at(-1)).toBe('cache-tax ping #2 ok · claude-sonnet-5-5 · input 2 · read 200000 · write 0 · output 5 · $0.0401 · session 2 so far · $0.0801')
+    expect(pingLines().at(-1)).toBe('cache-tax ping #2 ok · claude-sonnet-5-5 · input 2 · read 200000 · write 0 · output 5 · $0.0201 · session 2 so far · $0.0401')
   })
 
   test('a failed ping that billed is logged as failed, and one that billed nothing is not', async ($, on) => {
@@ -602,7 +627,7 @@ describe('ping cost tally', () => {
     await clock.advance(MIN)
     const lines = w.logs.filter(l => l.startsWith('cache-tax ping #'))
     expect(lines.length).toBe(1)
-    expect(lines[0]).toMatch(/^cache-tax ping #1 failed \(empty\) · .* · output 30 · \$0\.0403 · session 1 so far/)
+    expect(lines[0]).toMatch(/^cache-tax ping #1 failed \(empty\) · .* · output 30 · \$0\.0203 · session 1 so far/)
   })
 
   test('a model with no price row logs n/a', async ($, on) => {

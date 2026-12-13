@@ -57,8 +57,8 @@ A window pings only for a process someone is using. A window restored from the s
 
 `/cache-tax` shows one line for the session, `/keepwarm status` adds the last five pings, and each ping also leaves one line in the conversation:
 
-    pings       12 pings (1 failed) · input 24 · read 2400000 · write 0 · output 38 · $0.4900
-    50m ago ok · input 2 · read 200000 · write 0 · output 1 · $0.0400
+    pings       12 pings (1 failed) · input 24 · read 2400000 · write 0 · output 38 · $0.2404
+    50m ago ok · input 2 · read 200000 · write 0 · output 1 · $0.0200
 
 Each figure is the usage the engine reports for the fork. Dollars are estimated from the price table at the model last seen, so a model with no row shows `n/a` while its tokens still count. A ping that billed tokens but did not answer counts as failed; a refused request that billed nothing does not count. The tally lives in memory and `/clear` empties it. It is an estimate for this session, not your invoice.
 
@@ -79,7 +79,7 @@ Each figure is the usage the engine reports for the fork. Dollars are estimated 
 
 The refusal, verbatim:
 
-    cache-tax: the prompt cache went cold 2h00m ago. Sending this re-writes up to 200,502 tokens at $4/MTok = $0.8020 (a warm turn would have cost $0.0400). Send it again to pay it, and keepwarm will then hold the cache for 3h00m. Or /clear and start from a note.
+    cache-tax: the prompt cache went cold 2h00m ago. Sending this re-writes up to 200,502 tokens at $4/MTok = $0.8020 (a warm turn would have cost $0.0201). Send it again to pay it, and keepwarm will then hold the cache for 3h00m. Or /clear and start from a note.
 
 The figure is an upper bound. The context count the engine reports for a resumed session includes the last response's output, and the mod has no separate output count to subtract.
 
@@ -104,7 +104,7 @@ Reach L2, drives Claude. Sees every prompt you type, every model request's timin
 
 ## Cost and the plan-limit question
 
-Prices are the table in `hooks/constants.ts` (`PRICES`): the rates per million tokens for input, five-minute cache write, cache read and output, for Haiku 5.5, Sonnet 5.5, GPT-6 Luna and three models that cannot write a cache (DeepSeek V4 Flash, V4.1 Flash, FW GLM 5.3 Flash), which bill a cold send as plain input. The one-hour write is computed as twice the input. A model with no row shows `n/a`; add a row to price it.
+Prices are the table in `hooks/constants.ts` (`PRICES`): the rates per million tokens for input, five-minute cache write, cache read and output, for the Claude models (Fable and Mythos 5 to 5.2, Opus 4 to 5.5, Sonnet 4 to 5.5, Haiku 4.5 and 5.5), GPT-6 Luna and three models that cannot write a cache (DeepSeek V4 Flash, V4.1 Flash, FW GLM 5.3 Flash), which bill a cold send as plain input. Claude rates follow [Anthropic's pricing page](https://platform.claude.com/docs/en/about-claude/pricing) as of 2026-12-13. Haiku 5.5 is priced by prompt length: each request takes the higher rates when its prompt, cache reads and writes included, is over 100,000 tokens. The one-hour write is computed as twice the input. Fast mode and US-only inference cost more than the table says. A model with no row shows `n/a`; add a row to price it.
 
 A ping bills the cache read, its own few uncached tokens at the base rate, and whatever the model says back at the output rate; the displayed ping cost counts all of it. A comeback after the lapse is a write. `/cache-tax` prints a break-even for your model: the number of pings at the read rate that cost as much as one cold write, with the idle time that covers. A real ping costs a little more than a read, so the true break-even sits below that number.
 

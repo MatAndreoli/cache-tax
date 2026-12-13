@@ -3,7 +3,7 @@ import type { Register } from 'claude-code'
 import { BIG_TOKENS, COLD_WRITE_MIN_CTX, COLD_WRITE_SHARE, DEFAULT_TTL, KEY_ALWAYS, KEY_GUARD, KEY_TTL, MIN_PING_MS, UNATTENDED } from './constants'
 import { fmtDuration, fmtTok, fmtUsd } from './format'
 import { autoWarm, defaultWindow, detectTtl, isTtl, pingAfter, ttlOf } from './ttl'
-import { priceOf } from './pricing'
+import { priceOf, promptTokens } from './pricing'
 import { guardText, isCold, mayBeCold, statusText, unknownText, updateStatus } from './status'
 import { arm, deadlineKey, disarm, endConversation, everyKey, holdMs, markCompacted, outdate, pause, prune, reseat, seat, seedFromResume, startWindow, stop, unpause } from './scheduler'
 import { freshState } from './state'
@@ -216,7 +216,7 @@ export const register: Register = on => {
     // Each request's write is priced at its own model's rate (the model can change inside a turn), not the turn's sum.
     const u = r.usage
     if (!e.agentId && u && !s.compacted) {
-      const price = priceOf(u.model || e.model, s.ttl)
+      const price = priceOf(u.model || e.model, s.ttl, promptTokens(u))
       const was = s.stepWrites ?? { tokens: 0, usd: 0, priced: true }
       s.stepWrites = { tokens: was.tokens + u.cache_creation_input_tokens, usd: was.usd + (price ? u.cache_creation_input_tokens * price[1] / 1e6 : 0), priced: was.priced && price != null }
     }
@@ -271,7 +271,7 @@ export const register: Register = on => {
       const full = prev > COLD_WRITE_MIN_CTX && write >= COLD_WRITE_SHARE * prev
       if (full || (s.coldWritePending && write > 0)) {
         // Priced per request when the steps reported usage; otherwise at the rate of the last model seen.
-        const price = priceOf(s.lastModel, s.ttl)
+        const price = priceOf(s.lastModel, s.ttl, s.ctx)
         const usd = writes?.priced ? writes.usd : price ? write * price[1] / 1e6 : null
         s.misses.push({ at: now, tokens: write, usd })
         const extend = s.deadline < now + autoWarm(s) && s.offs === offs

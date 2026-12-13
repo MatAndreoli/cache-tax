@@ -1,14 +1,14 @@
 import { PING_LOG } from './constants'
 import type { ForkUsage, PingCost, PingStatus, PingTally, State } from './types'
 import { fmtDuration, fmtTok, fmtUsd } from './format'
-import { pingUsd, priceOf } from './pricing'
+import { pingUsd, priceOf, promptTokens } from './pricing'
 
 export const emptyPingTally = (): PingTally => ({ count: 0, failed: 0, input: 0, read: 0, write: 0, output: 0, usd: 0, priced: true })
 
 /** Adds one fork's billed usage to the session's ping log and tally. A failure that billed nothing (a refused request) is not a ping: returns null. */
 export function recordPing(s: State, u: ForkUsage, status: PingStatus, at: number): PingCost | null {
   if (status !== 'ok' && u.input_tokens + u.output_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens === 0) return null
-  const price = priceOf(s.lastModel, s.ttl)
+  const price = priceOf(s.lastModel, s.ttl, promptTokens(u))
   const usd = price ? pingUsd(u, price) : null
   const ping: PingCost = { at, status, input: u.input_tokens, read: u.cache_read_input_tokens, write: u.cache_creation_input_tokens, output: u.output_tokens, usd }
   s.pings.push(ping)

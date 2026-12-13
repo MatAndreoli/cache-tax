@@ -11,7 +11,7 @@ export function isCold(s: State, now: number): boolean {
 }
 
 export function guardText(s: State, now: number): string {
-  const price = priceOf(s.lastModel, s.ttl)
+  const price = priceOf(s.lastModel, s.ttl, s.ctx)
   const rate = price ? `$${price[1]}/MTok` : 'the cache-write rate'
   const warm = warmUsd(s)
   return `the prompt cache went cold ${fmtDuration(now - s.lastRequestAt - ttlOf(s).ms)} ago. Sending this re-writes ` +
@@ -26,7 +26,7 @@ export function mayBeCold(s: State, now: number): boolean {
 
 /** The line for a resumed session whose last response time never arrived: the cache may be cold, and this is what that would cost. */
 export function unknownText(s: State): string {
-  const price = priceOf(s.lastModel, s.ttl)
+  const price = priceOf(s.lastModel, s.ttl, s.ctx)
   const rate = price ? `$${price[1]}/MTok` : 'the cache-write rate'
   return `resumed with up to ${s.ctx.toLocaleString('en-US')} tokens of context and no time of its last response, so the cache may be cold. ` +
     `If it is, this message re-writes them at ${rate} = ${fmtUsd(coldUsd(s))}.`

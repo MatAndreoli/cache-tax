@@ -16,7 +16,7 @@ describe('keepwarm', () => {
     expect(w.forks.length).toBe(0)
     await clock.advance(1 * MIN)
     expect(w.forks.length).toBe(1)
-    expect(w.status.at(-1)).toMatch(/keepwarm 5h10m left · ping in 50m · last ping read 200000 \$0\.0400/)
+    expect(w.status.at(-1)).toMatch(/keepwarm 5h10m left · ping in 50m · last ping read 200000 \$0\.0200/)
     await clock.advance(50 * MIN)
     expect(w.forks.length).toBe(2)
   })
@@ -134,7 +134,7 @@ describe('keepwarm', () => {
     await clock.advance(49 * MIN)
     expect(w.forks.length).toBe(1)
     const card = await $.command.run(run('cache-tax', ''))
-    expect(card.text).toMatch(/keepwarm    on, 5h10m left · ping in 50m · last ping read 200000 \$0\.0400 \(always\)/)
+    expect(card.text).toMatch(/keepwarm    on, 5h10m left · ping in 50m · last ping read 200000 \$0\.0200 \(always\)/)
     const off = await $.command.run(run('keepwarm', 'off'))
     expect(off.text).toBe('keepwarm is off, and always is off for every session from its next turn')
     expect(store.has('always')).toBe(false)
@@ -176,10 +176,10 @@ describe('keepwarm', () => {
     await $.command.run(run('keepwarm', '6h'))
     await $.turn.complete(turn({ usage: usage({ model: 'claude-sonnet-5-5' }) }))
     await clock.advance(50 * MIN)
-    expect(w.status.at(-1)).toBe('keepwarm 5h10m left · ping in 50m · last ping read 200000 $0.0500')
+    expect(w.status.at(-1)).toBe('keepwarm 5h10m left · ping in 50m · last ping read 200000 $0.0300')
     const card = await $.command.run(run('cache-tax', ''))
-    expect(card.text).toMatch(/cold cost   \$0\.8020 to re-write it \(warm turn \$0\.0401\)/)
-    expect(card.text).toMatch(/break-even  up to 20 pings at the read rate cost one cold write, about 16h40m of idle at one ping per 50m/)
+    expect(card.text).toMatch(/cold cost   \$0\.8020 to re-write it \(warm turn \$0\.0201\)/)
+    expect(card.text).toMatch(/break-even  up to 40 pings at the read rate cost one cold write, about 33h20m of idle at one ping per 50m/)
   })
 
   test('a partial write, a zero read, or a full write stops the loop; a ping\'s own few tokens do not', async ($, on) => {
@@ -217,7 +217,7 @@ describe('keepwarm', () => {
     await $.command.run(run('keepwarm', '6h'))
     await $.turn.complete(turn({ usage: usage({ model: 'claude-sonnet-5-5' }) }))
     await clock.advance(50 * MIN)
-    expect(w.status.at(-1)).toBe('keepwarm 5h10m left · ping in 50m · last ping read 200000 $0.1500')
+    expect(w.status.at(-1)).toBe('keepwarm 5h10m left · ping in 50m · last ping read 200000 $0.1300')
   })
 
   test('the card states the break-even for Sonnet 5.5', async ($, on) => {
@@ -226,7 +226,7 @@ describe('keepwarm', () => {
     await $.session.start(session)
     await $.turn.complete(turn())
     const card = await $.command.run(run('cache-tax', ''))
-    expect(card.text).toMatch(/break-even  up to 20 pings at the read rate cost one cold write, about 16h40m of idle at one ping per 50m/)
+    expect(card.text).toMatch(/break-even  up to 40 pings at the read rate cost one cold write, about 33h20m of idle at one ping per 50m/)
   })
 
   test('/keepwarm on a cold session schedules no fork before a turn, and does after one', async ($, on) => {
