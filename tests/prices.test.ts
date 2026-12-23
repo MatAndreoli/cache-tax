@@ -9,7 +9,9 @@ describe('prices', () => {
   for (const [model, cold, warmTurn, pings] of [
     // Over 100k tokens Haiku 5.5 bills its long-prompt rates.
     ['claude-haiku-5-5', '0.2000', '0.0100', 20],
+    ['claude-sonnet-5-6', '0.8000', '0.0200', 40],
     ['claude-sonnet-5-5', '0.8000', '0.0200', 40],
+    ['claude-opus-5-6', '1.6000', '0.0400', 40],
     ['claude-opus-5-5', '1.6000', '0.0400', 40],
     ['claude-fable-5-2', '3.2000', '0.0400', 80],
     ['claude-mythos-5-1', '4.0000', '0.0500', 80],

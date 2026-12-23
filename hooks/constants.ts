@@ -31,7 +31,7 @@ export const UNATTENDED = new Set(['task-notification', 'scheduled-trigger', 'pe
 // $ per million tokens at the provider: [input, cache write for five minutes, cache read, output], and for a model priced by prompt length
 // the rates a request over that many prompt tokens (uncached + cache read + cache write) takes instead. The write is null for a model
 // that cannot write a cache (its prompt caching is automatic), which then bills a cold send as plain input. A one-hour write is twice
-// the input. Claude rows: platform.claude.com/docs/en/about-claude/pricing, checked 2026-12-13; fast mode and US-only inference are not priced.
+// the input. Claude rows: platform.claude.com/docs/en/about-claude/pricing, checked 2026-12-22; fast mode and US-only inference are not priced.
 // More specific families first: a model id takes the first row it matches, after the lowercasing and the dot-to-dash rewrite in priceOf.
 export type Rates = [input: number, write5m: number | null, read: number, output: number]
 export type PriceRow = [family: string | RegExp, ...rates: Rates, long?: { over: number; rates: Rates }]
@@ -43,10 +43,12 @@ export const PRICES: PriceRow[] = [
   [version('(fable|mythos)-5-2'), 8, 10, 0.2, 40],
   [version('(fable|mythos)-5-1'), 10, 12.5, 0.25, 50],
   [version('(fable|mythos)-5'), 10, 12.5, 1, 50],
+  [version('opus-5-6'), 4, 5, 0.2, 20],
   [version('opus-5-5'), 4, 5, 0.2, 20],
   [version('opus-5'), 5, 6.25, 0.5, 25],
   [/opus-4-[5-8]/, 5, 6.25, 0.5, 25],
   [version('opus-4(-1)?'), 15, 18.75, 1.5, 75],
+  [version('sonnet-5-6'), 2, 2.5, 0.1, 10],
   [version('sonnet-5-5'), 2, 2.5, 0.1, 10],
   [version('sonnet-5'), 2, 2.5, 0.2, 10],
   [/sonnet-4/, 3, 3.75, 0.3, 15],
