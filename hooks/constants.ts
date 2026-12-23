@@ -8,7 +8,7 @@ export const REFRESH_MS = 5 * 1000
 export const MAX_RETRIES = 3
 export const TTLS: Record<Ttl, { ms: number; pingAfter: number; defaultWindow: number; autoWarm: number }> = {
   '1h': { ms: 60 * 60 * 1000, pingAfter: 50 * 60 * 1000, defaultWindow: 6 * 60 * 60 * 1000, autoWarm: 3 * 60 * 60 * 1000 },
-  '5m': { ms: 5 * 60 * 1000, pingAfter: 4 * 60 * 1000, defaultWindow: 30 * 60 * 1000, autoWarm: 30 * 60 * 1000 },
+  '5m': { ms: 5 * 60 * 1000, pingAfter: 4.5 * 60 * 1000, defaultWindow: 30 * 60 * 1000, autoWarm: 30 * 60 * 1000 },
 }
 export const BIG_TOKENS = 50000
 /** A ping is warm when its cache write stays under this share of its read; at or over it the prefix broke. */

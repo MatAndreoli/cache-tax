@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { MAX_RETRIES, REFRESH_MS } from './constants'
 import type { State } from './types'
-import { fmtClock, fmtDuration, fmtTok, fmtUsd } from './format'
+import { fmtClock, fmtDuration, fmtPeriod, fmtTok, fmtUsd } from './format'
 import { defaultWindow, ttlOf, ttlSource } from './ttl'
 import { breakEvenPings, coldUsd, priceOf, warmUsd } from './pricing'
 import { pingTotalText } from './ping-log'
@@ -38,13 +38,15 @@ export function statusText(s: State, now: number, seconds = false): string | und
   if (s.stopped) return `keepwarm stopped: ${s.stopped}`
   if (!s.deadline) return undefined
   const pingText = s.last ? ` · last ping read ${fmtTok(s.last.read)} ${fmtUsd(s.last.usd)}` : ''
+  // Under five minutes the seconds count: rounded, a ping due in 4m30s would read as the five-minute cache's whole life.
+  const untilPing = Math.max(0, s.lastRequestAt + s.every - now)
   const nextText = s.paused ? ' · paused, no client attached, resumes with the next message'
     : !s.lastRequestAt ? ' · waiting for the first turn'
     : s.compacted ? ' · waiting for the first turn after compaction'
-    : isCold(s, now) ? ` · cold now, first ping ${fmtDuration(s.every)} after the next turn`
+    : isCold(s, now) ? ` · cold now, first ping ${fmtPeriod(s.every)} after the next turn`
     : s.waitForTurn ? ' · nothing to fork yet, first ping after the next turn'
     : s.retries ? ` · API busy, ping retry ${s.retries} of ${MAX_RETRIES}`
-    : ` · ping in ${left(s.lastRequestAt + s.every - now)}`
+    : ` · ping in ${untilPing < 5 * 60 * 1000 && !seconds ? fmtPeriod(untilPing) : left(untilPing)}`
   return `keepwarm ${left(s.deadline - now)} left${nextText}${pingText}`
 }
 
@@ -85,7 +87,7 @@ export function card(s: State, now: number): string {
   lines.push(`keepwarm    ${s.deadline ? (statusText(s, now) ?? '').replace(/^keepwarm /, 'on, ') + always : s.stopped ? `stopped, ${s.stopped}${always}` : idle}`)
   lines.push(`cache ttl    ${s.ttl} (${ttlSource(s)}; /cache-tax ttl 5m|1h|auto)`)
   const pings = breakEvenPings(s)
-  if (pings != null) lines.push(`break-even  up to ${pings} pings at the read rate cost one cold write, about ${fmtDuration(pings * s.every)} of idle at one ping per ${fmtDuration(s.every)}`)
+  if (pings != null) lines.push(`break-even  up to ${pings} pings at the read rate cost one cold write, about ${fmtDuration(pings * s.every)} of idle at one ping per ${fmtPeriod(s.every)}`)
   lines.push(`guard       ${s.guard === 'refuse' ? 'refuse once (/cache-tax guard warn to only show the price)' : 'warn only (/cache-tax guard refuse to be stopped once)'}`)
   const paid = s.misses.reduce((a, m) => a + (m.usd ?? 0), 0)
   lines.push(`pings       ${pingTotalText(s)}`)

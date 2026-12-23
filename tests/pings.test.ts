@@ -460,17 +460,17 @@ describe('a paused ping yields to a newer schedule', () => {
 })
 
 describe('a window armed before the turn that needs it', () => {
-  test('pings four minutes after the turn\'s first request, not when the turn ends', async ($, on) => {
+  test('pings four and a half minutes after the turn\'s first request, not when the turn ends', async ($, on) => {
     const clock = mock.clock(on, { now: START })
     const w = world(on, [warm, warm], { env: {} })
     await $.session.start(session)
     await $.command.run(run('keepwarm', '2h'))
     for await (const c of $.turn.step({ turnId: 'long', index: 0, model: 'claude-sonnet-5-5', messageCount: 3 })) void c
-    await clock.advance(3 * MIN)
-    expect(w.forks.length).toBe(0)
-    await clock.advance(1 * MIN)
-    expect(w.forks.length).toBe(1)
     await clock.advance(4 * MIN)
+    expect(w.forks.length).toBe(0)
+    await clock.advance(0.5 * MIN)
+    expect(w.forks.length).toBe(1)
+    await clock.advance(4.5 * MIN)
     expect(w.forks.length).toBe(2)
   })
 
@@ -482,7 +482,7 @@ describe('a window armed before the turn that needs it', () => {
     for await (const c of $.turn.step({ turnId: 'long', index: 0, model: 'claude-sonnet-5-5', messageCount: 3 })) void c
     await clock.advance(2 * MIN)
     for await (const c of $.turn.step({ turnId: 'sub', index: 0, model: 'claude-sonnet-5-5', messageCount: 2, agentId: 'a1' })) void c
-    await clock.advance(2 * MIN)
+    await clock.advance(2.5 * MIN)
     expect(w.forks.length).toBe(1)
   })
 })

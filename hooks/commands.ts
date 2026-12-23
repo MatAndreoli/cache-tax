@@ -1,7 +1,7 @@
 import type { EngineInterface, CommandRunInput } from 'claude-code'
 import { DEFAULT_TTL, KEY_ALWAYS, KEY_GUARD, KEY_TTL, MIN_PING_MS } from './constants'
 import type { State } from './types'
-import { fmtDuration, parseArgs, parseDuration } from './format'
+import { fmtDuration, fmtPeriod, parseArgs, parseDuration } from './format'
 import { defaultWindow, detectTtl, pingAfter, ttlOf, ttlSource } from './ttl'
 import { pingLogLines, pingTotalText } from './ping-log'
 import { card, isCold, statusText } from './status'
@@ -21,7 +21,7 @@ export async function runKeepwarm($: EngineInterface, s: State, e: CommandRunInp
     s.always = true
     await $.store.set(KEY_ALWAYS, true)
     await startWindow($, s, defaultWindow(s), pingAfter(s))
-    const cold = isCold(s, now) ? `. The cache is cold now, so the first ping comes ${fmtDuration(s.every)} after the next turn` : ''
+    const cold = isCold(s, now) ? `. The cache is cold now, so the first ping comes ${fmtPeriod(s.every)} after the next turn` : ''
     return { text: `keepwarm always on: every session stays warm until ${fmtDuration(defaultWindow(s))} after its last turn; /keepwarm off turns it off for good${cold}` }
   }
   if (!words.length) {
@@ -41,7 +41,7 @@ export async function runKeepwarm($: EngineInterface, s: State, e: CommandRunInp
     }
     await startWindow($, s, window, every)
     const rolls = s.always && (window < defaultWindow(s) || every !== pingAfter(s))
-    return { text: armedText(s, now, window) + (rolls ? `. Always is on, so your next turn makes it at least ${fmtDuration(defaultWindow(s))} at one ping per ${fmtDuration(pingAfter(s))}` : '') }
+    return { text: armedText(s, now, window) + (rolls ? `. Always is on, so your next turn makes it at least ${fmtDuration(defaultWindow(s))} at one ping per ${fmtPeriod(pingAfter(s))}` : '') }
   }
   const lines = [statusText(s, now) ?? 'keepwarm is off']
   if (s.pingTally.count) lines.push(`pings ${pingTotalText(s)}`, ...pingLogLines(s, now))
@@ -62,7 +62,7 @@ export async function runCacheTax($: EngineInterface, s: State, e: CommandRunInp
     const found = arg === 'auto' ? await detectTtl($) : null
     s.ttlFound = found !== null
     await applyTtl($, s, arg === 'auto' ? found ?? DEFAULT_TTL : arg)
-    return { text: `cache ttl ${s.ttl}: pings every ${fmtDuration(pingAfter(s))}, the default window ${fmtDuration(defaultWindow(s))}` + (arg === 'auto' ? (found ? ' (read from your Claude Code settings)' : ' (nothing sets one, so five minutes)') : '') }
+    return { text: `cache ttl ${s.ttl}: pings every ${fmtPeriod(pingAfter(s))}, the default window ${fmtDuration(defaultWindow(s))}` + (arg === 'auto' ? (found ? ' (read from your Claude Code settings)' : ' (nothing sets one, so five minutes)') : '') }
   }
   if (words[0] === 'guard') {
     if (words[1] !== 'warn' && words[1] !== 'refuse') return { text: '/cache-tax guard takes warn or refuse' }

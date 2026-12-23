@@ -49,7 +49,7 @@ describe('cache ttl', () => {
     world(on, [], { store })
     await $.session.start(session)
     const r = await $.command.run(run('cache-tax', 'ttl 5m'))
-    expect(r.text).toBe('cache ttl 5m: pings every 4m, the default window 30m')
+    expect(r.text).toBe('cache ttl 5m: pings every 4m30s, the default window 30m')
     expect(store.get('ttl')).toBe('5m')
     expect(await card($)).toMatch(/cache ttl    5m \(set with \/cache-tax ttl/)
     const back = await $.command.run(run('cache-tax', 'ttl 1h'))
@@ -67,18 +67,18 @@ describe('cache ttl', () => {
     expect(await card($)).toMatch(/cache ttl    5m \(set with/)
   })
 
-  test('at five minutes a ping goes out four minutes after the last request, and the window defaults to half an hour', async ($, on) => {
+  test('at five minutes a ping goes out four and a half minutes after the last request, and the window defaults to half an hour', async ($, on) => {
     const clock = mock.clock(on, { now: START })
     const w = world(on, [warm, warm], FIVE)
     await $.session.start(session)
-    expect((await $.command.run(run('keepwarm', ''))).text).toMatch(/^keepwarm on for 30m, a ping 4m after each idle stretch/)
+    expect((await $.command.run(run('keepwarm', ''))).text).toMatch(/^keepwarm on for 30m, a ping 4m30s after each idle stretch/)
     await $.turn.complete(turn())
-    await clock.advance(3 * MIN)
-    expect(w.forks.length).toBe(0)
-    await clock.advance(1 * MIN)
-    expect(w.forks.length).toBe(1)
-    expect(w.status.at(-1)).toMatch(/keepwarm 26m left · ping in 4m · last ping read 200000/)
     await clock.advance(4 * MIN)
+    expect(w.forks.length).toBe(0)
+    await clock.advance(0.5 * MIN)
+    expect(w.forks.length).toBe(1)
+    expect(w.status.at(-1)).toMatch(/keepwarm 26m left · ping in 4m30s · last ping read 200000/)
+    await clock.advance(4.5 * MIN)
     expect(w.forks.length).toBe(2)
   })
 
@@ -117,7 +117,7 @@ describe('cache ttl', () => {
     await $.command.run(run('keepwarm', '2h'))
     await $.turn.complete(turn())
     await $.command.run(run('cache-tax', 'ttl 5m'))
-    await clock.advance(4 * MIN)
+    await clock.advance(4.5 * MIN)
     expect(w.forks.length).toBe(1)
   })
 

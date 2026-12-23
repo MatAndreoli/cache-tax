@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { BIG_TOKENS, KEY_ALWAYS, KEY_DEADLINE, KEY_EVERY, MAX_RETRIES, MIN_PING_MS, PING_PROMPT, WARM_WRITE_RATIO } from './constants'
 import type { PingStatus, ResumeFields, State, Ttl } from './types'
-import { fmtDuration, fmtTok, fmtUsd } from './format'
+import { fmtDuration, fmtPeriod, fmtTok, fmtUsd } from './format'
 import { autoWarm, defaultWindow, pingAfter, ttlOf } from './ttl'
 import { coldUsd, pingUsd, priceOf, promptTokens } from './pricing'
 import { emptyPingTally, pingLogText, recordPing } from './ping-log'
@@ -288,8 +288,8 @@ export function holdMs(s: State): number {
 
 /** The reply to an arming command; on a cold cache it says when the first ping can come. */
 export function armedText(s: State, now: number, windowMs: number): string {
-  if (isCold(s, now)) return `keepwarm on for ${fmtDuration(windowMs)}. The cache is cold now, so the first ping comes ${fmtDuration(s.every)} after the next turn`
-  return `keepwarm on for ${fmtDuration(windowMs)}, a ping ${fmtDuration(s.every)} after each idle stretch keeps the cache read, not re-written`
+  if (isCold(s, now)) return `keepwarm on for ${fmtDuration(windowMs)}. The cache is cold now, so the first ping comes ${fmtPeriod(s.every)} after the next turn`
+  return `keepwarm on for ${fmtDuration(windowMs)}, a ping ${fmtPeriod(s.every)} after each idle stretch keeps the cache read, not re-written`
 }
 
 /** Moves the state to another TTL: the ping period, the window's defaults and every price follow, and an open window is re-armed at the new period. */

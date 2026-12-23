@@ -1,5 +1,5 @@
 // The main conversation's cache lifetime, with the ping period, default window and cold-write hold that suit it. A five-minute
-// cache is pinged every four minutes, so a window half an hour long is already seven reads: the defaults are shorter than the hour's.
+// cache is pinged every four and a half minutes, so a window half an hour long is already six reads: the defaults are shorter than the hour's.
 export type Ttl = '5m' | '1h'
 
 export type PingRecord = { at: number; read: number; write: number; usd: number | null; warm: boolean }

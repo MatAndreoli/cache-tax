@@ -19,6 +19,12 @@ export function fmtDuration(ms: number): string {
   return h > 0 ? `${h}h${String(m).padStart(2, '0')}m` : `${m}m`
 }
 
+/** A ping period, exact: 50m, 4m30s. fmtDuration would round four and a half minutes to the cache's whole five. */
+export function fmtPeriod(ms: number): string {
+  const sec = Math.round(ms / 1000) % 60
+  return sec ? fmtClock(ms) : fmtDuration(ms)
+}
+
 /** A countdown to the second, for the row that redraws every few seconds: 49m12s, 1h05m12s, 45s. */
 export function fmtClock(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000))
