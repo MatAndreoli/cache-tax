@@ -1,11 +1,12 @@
 import type { EngineInterface, CommandRunInput } from 'claude-code'
-import { DEFAULT_TTL, KEY_ALWAYS, KEY_GUARD, KEY_TTL, MIN_PING_MS } from './constants'
+import { DEFAULT_TTL, KEY_ALWAYS, KEY_GUARD, KEY_SOUND, KEY_TTL, MIN_PING_MS } from './constants'
 import type { State } from './types'
 import { fmtDuration, fmtPeriod, parseArgs, parseDuration } from './format'
 import { defaultWindow, detectTtl, pingAfter, ttlOf, ttlSource } from './ttl'
 import { pingLogLines, pingTotalText } from './ping-log'
 import { card, isCold, statusText } from './status'
 import { applyTtl, armedText, reseat, startWindow, stop } from './scheduler'
+import { playSound } from './sound'
 
 export async function runKeepwarm($: EngineInterface, s: State, e: CommandRunInput) {
   await reseat($, s)
@@ -24,13 +25,25 @@ export async function runKeepwarm($: EngineInterface, s: State, e: CommandRunInp
     const cold = isCold(s, now) ? `. The cache is cold now, so the first ping comes ${fmtPeriod(s.every)} after the next turn` : ''
     return { text: `keepwarm always on: every session stays warm until ${fmtDuration(defaultWindow(s))} after its last turn; /keepwarm off turns it off for good${cold}` }
   }
+  if (words[0] === 'sound') {
+    if (words[1] === undefined) return { text: `ping sound is ${(await $.store.get(KEY_SOUND)) === true ? 'on' : 'off'}; /keepwarm sound on|off changes it for every session` }
+    if (words[1] !== 'on' && words[1] !== 'off') return { text: '/keepwarm sound takes on or off' }
+    if (words[1] === 'off') {
+      await $.store.delete(KEY_SOUND)
+      return { text: 'ping sound is off for every session' }
+    }
+    await $.store.set(KEY_SOUND, true)
+    // Played once now, so the person hears what a ping sounds like, or learns that it cannot play.
+    const failed = await playSound($)
+    return { text: 'ping sound is on for every session' + (failed ? `, but nothing played: ${failed}` : '') }
+  }
   if (!words.length) {
     await startWindow($, s, defaultWindow(s), pingAfter(s))
     return { text: armedText(s, now, defaultWindow(s)) }
   }
   if (words[0] !== 'status') {
     const window = parseDuration(words[0])
-    if (!window) return { text: 'keepwarm takes a window such as 90m or 2h, or always, off, or status' }
+    if (!window) return { text: 'keepwarm takes a window such as 90m or 2h, or always, off, sound, or status' }
     // "every 2m" is a testing knob and lasts only for the window it was given with.
     let every = pingAfter(s)
     if (words[1] === 'every') {

@@ -6,6 +6,7 @@ import { autoWarm, defaultWindow, pingAfter, ttlOf } from './ttl'
 import { coldUsd, pingUsd, priceOf, promptTokens } from './pricing'
 import { emptyPingTally, pingLogText, recordPing } from './ping-log'
 import { isCold, updateStatus } from './status'
+import { soundPing } from './sound'
 
 /** /clear starts a new conversation in the same process; nothing priced before it still exists. */
 export function resetForClear(s: State) {
@@ -234,7 +235,11 @@ export async function ping($: EngineInterface, s: State) {
     const r = sent.reply
     const recorded = recordPing(s, r.usage, pingStatusOf(r), at)
     // Logged where it is billed, so a stale or failed ping is in the conversation too, and the session shows every ping its tally counts.
-    if (recorded) $.ui.log(pingLogText(s, recorded))
+    if (recorded) {
+      $.ui.log(pingLogText(s, recorded))
+      // Not awaited: the player's length or failure must not hold the next timer.
+      void soundPing($)
+    }
   }
   // Checked after the last await. A stop, /clear, resume or compaction, or a main request that moved the
   // cache clock, replaced what this fork was sent for: its reply is dropped and the window armed afresh.

@@ -22,6 +22,9 @@ export const KEY_EVERY = 'every'
 export const KEY_GUARD = 'guard'
 export const KEY_ALWAYS = 'always'
 export const KEY_TTL = 'ttl'
+export const KEY_SOUND = 'sound'
+/** What a ping plays when /keepwarm sound is on: a short sound of the freedesktop theme. */
+export const PING_SOUND = '/usr/share/sounds/freedesktop/stereo/message.oga'
 
 // Prompts no person sent, so nobody could send them again after a refusal. Every
 // other origin, including sdk, unclassified and the owner's own Slack or channel

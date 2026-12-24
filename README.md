@@ -53,6 +53,10 @@ Windows belong to individual sessions. An already-cold session waits for your ne
 
 A window pings only for a process someone is using. A window restored from the store, armed by `always` or carried over a resume sends nothing until a person sends a message, a turn gets a response, or `/keepwarm` runs in that process, so an editor session restored with no one at it spends nothing. When the last client of an editor session detaches (for any reason), or the session ends for any reason but `/clear` and resume, the timer is cancelled and the row says `paused, no client attached`. The window stays stored; a new client, a message or a turn takes the pause off. A session a terminal draws never pauses on a remote client leaving.
 
+### Hear each ping
+
+`/keepwarm sound on` plays a short sound on every billed ping, so a session left open does not keep spending unnoticed. It is off by default and the switch covers every session, open ones included, from their next ping. It needs Linux with PipeWire's `pw-play` and the freedesktop sound theme; turning it on plays the sound once and says so if nothing could play. A sound that fails never stops the pings.
+
 ### What the pings cost
 
 `/cache-tax` shows one line for the session, `/keepwarm status` adds the last five pings, and each ping also leaves one line in the conversation:
@@ -70,6 +74,7 @@ Each figure is the usage the engine reports for the fork. Dollars are estimated 
 /keepwarm always        keep every session warm until a full window after its last turn, remembered across sessions
 /keepwarm 6h every 2m   ping every two minutes; a testing knob, from 1m up to one minute below the cache lifetime, forgotten after this window
 /keepwarm status        the warming window, next ping, and this session's pings
+/keepwarm sound on      play a short sound on every ping, in every session (off by default; sound off silences it)
 /keepwarm off           stop, forget the window, and turn always off
 /cache-tax              the card, with the session's ping total
 /cache-tax ttl 5m       assume a five-minute main cache (also 1h, or auto to read your Claude Code settings)
@@ -90,17 +95,17 @@ While keepwarm is armed, the terminal, the Desktop Code tab and the VS Code exte
 Validated on Claude Code 2.1.304:
 
     ❯ ./register.ts hooks: config.set{key=theme}, ui.render{component=AbovePrompt}, session.start, session.end, classic.SessionStart, command.run{command=keepwarm}, command.run{command=cache-tax}, prompt.submit, turn.step, turn.complete, session.compact
-    ❯ ./register.ts calls: $.clock.after (via arm, ping), $.clock.now, $.command.list, $.command.register, $.config.list, $.env.get, $.model.fork (via ping), $.session.id (via reseat, seat), $.session.model (via seat), $.session.usage, $.store.delete (via endConversation, prune, startWindow, stop), $.store.get, $.store.set, $.ui.invalidate, $.ui.log, $.ui.resolve, $.ui.status
+    ❯ ./register.ts calls: $.clock.after (via arm, ping), $.clock.now, $.command.list, $.command.register, $.config.list, $.env.get, $.model.fork (via ping), $.process.run (via playSound), $.session.id (via reseat, seat), $.session.model (via seat), $.session.usage, $.store.delete (via endConversation, prune, startWindow, stop), $.store.get, $.store.set, $.ui.invalidate, $.ui.log, $.ui.resolve, $.ui.status
     ❯ ./register.ts env reads: NO_COLOR, CLAUDE_CODE_ENTRYPOINT, FORCE_PROMPT_CACHING_5M, CLAUDE_CODE_PROMPT_CACHE_TTL, ENABLE_PROMPT_CACHING_1H
 
 Reach L2, drives Claude. Sees every prompt you type, every model request's timing and every answer's token counts.
 
     Threat model for cache-tax (reach L2, drives Claude)
-    1. Reads:    of each prompt, whether it starts with a slash and nothing else (the text is passed on untouched, never kept, never logged); the time; the token counts and model id the engine already holds on turn.complete and on the fork's reply; the resume fields Claude Code computes for settings hooks; the command list; the session id, the session's model and the engine's own context figure and start time, once per conversation the process runs; the reason and session id of a conversation ending under /clear or an in-process resume; each main request's message count; from its own $.store, the keepwarm deadline and the ping period keyed by session id, plus the global always switch and guard mode
-    2. Runs:     one $.model.fork per idle stretch inside a keepwarm window, one per ping period (50 minutes at a one-hour cache, 4 minutes 30 seconds at five, unless the testing knob set it, floor 1 minute), never outside the window, never onto a cache the mod already knows is cold, never after a readback that read nothing or wrote at least a tenth of what it read
+    1. Reads:    of each prompt, whether it starts with a slash and nothing else (the text is passed on untouched, never kept, never logged); the time; the token counts and model id the engine already holds on turn.complete and on the fork's reply; the resume fields Claude Code computes for settings hooks; the command list; the session id, the session's model and the engine's own context figure and start time, once per conversation the process runs; the reason and session id of a conversation ending under /clear or an in-process resume; each main request's message count; from its own $.store, the keepwarm deadline and the ping period keyed by session id, plus the global always switch, guard mode and ping sound switch
+    2. Runs:     one $.model.fork per idle stretch inside a keepwarm window, one per ping period (50 minutes at a one-hour cache, 4 minutes 30 seconds at five, unless the testing knob set it, floor 1 minute), never outside the window, never onto a cache the mod already knows is cold, never after a readback that read nothing or wrote at least a tenth of what it read; with `/keepwarm sound on`, one local command per billed ping and once when it is turned on, always `pw-play /usr/share/sounds/freedesktop/stereo/message.oga`
     3. Sends:    nothing leaves the machine except the fork, an API request over the session's own transcript with a fixed one-line prompt
-    4. Persists: in $.store, the keepwarm deadline and the ping period under this session's id (with always on, rewritten after each turn), and the always switch, the guard mode and the cache lifetime pinned with `/cache-tax ttl` for every session; a window that has ended is deleted at stop and at this session's next start, together with the bare keys of a 2.1.0 store; another session's keys are never deleted here, because a read followed by a delete cannot be made atomic against that session renewing its window, so a session that armed keepwarm and never came back leaves two small keys behind; the session's cold-write tally lives in memory and dies with the session
-    5. Hostile input: the only text it parses is the argument of its two commands, matched against a duration regex and a few fixed literals (`off`, `always`, `status`, `every`, `ttl`, `guard`, `5m`, `1h`, `auto`, `warn`, `refuse`); of the prompt text only the first non-blank character is inspected, for a slash; tool results and files never reach a branch; the fork's prompt is a constant, so nothing crafted can be sent through it; a refusal only ever drops the user's own message, and the resend is unconditional; if a hook throws, the engine skips it and the message enters unguarded, with one dim line
+    4. Persists: in $.store, the keepwarm deadline and the ping period under this session's id (with always on, rewritten after each turn), and the always switch, the guard mode, the ping sound switch and the cache lifetime pinned with `/cache-tax ttl` for every session; a window that has ended is deleted at stop and at this session's next start, together with the bare keys of a 2.1.0 store; another session's keys are never deleted here, because a read followed by a delete cannot be made atomic against that session renewing its window, so a session that armed keepwarm and never came back leaves two small keys behind; the session's cold-write tally lives in memory and dies with the session
+    5. Hostile input: the only text it parses is the argument of its two commands, matched against a duration regex and a few fixed literals (`off`, `always`, `status`, `sound`, `on`, `every`, `ttl`, `guard`, `5m`, `1h`, `auto`, `warn`, `refuse`); of the prompt text only the first non-blank character is inspected, for a slash; tool results and files never reach a branch; the fork's prompt is a constant, so nothing crafted can be sent through it; a refusal only ever drops the user's own message, and the resend is unconditional; if a hook throws, the engine skips it and the message enters unguarded, with one dim line
 
 ## Cost and the plan-limit question
 
@@ -166,7 +171,7 @@ claude plugin validate .claude-plugin/plugin.json
 claude plugin test .
 ```
 
-The [200 tests](tests) use a mock clock and engine. They cover the guard, keepwarm windows and timers, per-session state, managed plugins above the mod, pricing, the indicator, ping cost tally and fork failures. They check the element tree, not native terminal pixels, and do not validate server-side cache retention.
+The [227 tests](tests) use a mock clock and engine. They cover the guard, keepwarm windows and timers, per-session state, managed plugins above the mod, pricing, the indicator, ping cost tally and fork failures. They check the element tree, not native terminal pixels, and do not validate server-side cache retention.
 
 To typecheck, load this plugin from the repository root to generate declarations in `.claude-plugin/types/` (kept untracked):
 

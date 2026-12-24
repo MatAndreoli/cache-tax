@@ -356,7 +356,7 @@ describe('keepwarm input', () => {
       world(on, [])
       await $.session.start(session)
       const r = await $.command.run(run('keepwarm', args))
-      expect(r.text).toBe('keepwarm takes a window such as 90m or 2h, or always, off, or status')
+      expect(r.text).toBe('keepwarm takes a window such as 90m or 2h, or always, off, sound, or status')
     })
   }
 

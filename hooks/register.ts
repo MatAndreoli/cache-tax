@@ -90,8 +90,8 @@ export const register: Register = on => {
     else if (s.deadline) await arm($, s)
     await $.command.register({
       name: 'keepwarm',
-      description: 'Keep the prompt cache warm: bare for the default window, one such as 90m, always, off, or status (cache-tax)',
-      argumentHint: '[90m | always | off | status]',
+      description: 'Keep the prompt cache warm: bare for the default window, one such as 90m, always, off, sound on|off, or status (cache-tax)',
+      argumentHint: '[90m | always | off | sound on|off | status]',
       immediate: true,
     })
     await $.command.register({
