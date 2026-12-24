@@ -6,7 +6,7 @@ import { defaultWindow, detectTtl, pingAfter, ttlOf, ttlSource } from './ttl'
 import { pingLogLines, pingTotalText } from './ping-log'
 import { card, isCold, statusText } from './status'
 import { applyTtl, armedText, reseat, startWindow, stop } from './scheduler'
-import { playSound } from './sound'
+import { playSound, soundOn } from './sound'
 
 export async function runKeepwarm($: EngineInterface, s: State, e: CommandRunInput) {
   await reseat($, s)
@@ -26,10 +26,10 @@ export async function runKeepwarm($: EngineInterface, s: State, e: CommandRunInp
     return { text: `keepwarm always on: every session stays warm until ${fmtDuration(defaultWindow(s))} after its last turn; /keepwarm off turns it off for good${cold}` }
   }
   if (words[0] === 'sound') {
-    if (words[1] === undefined) return { text: `ping sound is ${(await $.store.get(KEY_SOUND)) === true ? 'on' : 'off'}; /keepwarm sound on|off changes it for every session` }
+    if (words[1] === undefined) return { text: `ping sound is ${(await soundOn($)) ? 'on' : 'off'}; /keepwarm sound on|off changes it for every session` }
     if (words[1] !== 'on' && words[1] !== 'off') return { text: '/keepwarm sound takes on or off' }
     if (words[1] === 'off') {
-      await $.store.delete(KEY_SOUND)
+      await $.store.set(KEY_SOUND, false)
       return { text: 'ping sound is off for every session' }
     }
     await $.store.set(KEY_SOUND, true)

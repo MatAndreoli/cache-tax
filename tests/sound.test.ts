@@ -24,7 +24,7 @@ function player(on: On, answer: 'ok' | 'fails' | 'missing' | 'hangs' = 'ok') {
 const SOUND = ['pw-play', '/usr/share/sounds/freedesktop/stereo/message.oga']
 
 describe('ping sound', () => {
-  test('is off until turned on', async ($, on) => {
+  test('is on by default', async ($, on) => {
     const clock = mock.clock(on, { now: START })
     const w = world(on, [warm])
     const runs = player(on)
@@ -33,8 +33,8 @@ describe('ping sound', () => {
     await $.command.run(run('keepwarm', '6h'))
     await clock.advance(50 * MIN)
     expect(w.forks.length).toBe(1)
-    expect(runs).toEqual([])
-    expect((await $.command.run(run('keepwarm', 'sound'))).text).toMatch(/^ping sound is off/)
+    expect(runs).toEqual([SOUND])
+    expect((await $.command.run(run('keepwarm', 'sound'))).text).toMatch(/^ping sound is on/)
   })
 
   test('on plays it once as a sample, then once per ping, and off silences it', async ($, on) => {
@@ -53,6 +53,7 @@ describe('ping sound', () => {
     await clock.advance(50 * MIN)
     expect(w.forks.length).toBe(3)
     expect(runs.length).toBe(3)
+    expect((await $.command.run(run('keepwarm', 'sound'))).text).toMatch(/^ping sound is off/)
   })
 
   test('a switch another session flipped counts from the next ping', async ($, on) => {
@@ -63,10 +64,10 @@ describe('ping sound', () => {
     await $.session.start(session)
     await $.turn.complete(turn())
     await $.command.run(run('keepwarm', '6h'))
-    store.set('sound', true)
+    store.set('sound', false)
     await clock.advance(50 * MIN)
-    expect(runs.length).toBe(1)
-    store.delete('sound')
+    expect(runs.length).toBe(0)
+    store.set('sound', true)
     await clock.advance(50 * MIN)
     expect(runs.length).toBe(1)
   })

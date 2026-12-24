@@ -8,6 +8,7 @@ import { guardText, isCold, mayBeCold, statusText, unknownText, updateStatus } f
 import { arm, deadlineKey, disarm, endConversation, everyKey, holdMs, markCompacted, outdate, pause, prune, reseat, seat, seedFromResume, startWindow, stop, unpause } from './scheduler'
 import { freshState } from './state'
 import { runCacheTax, runKeepwarm } from './commands'
+import { OWN_COMMAND, suggest } from './autocomplete'
 
 export { emptyPingTally } from './ping-log'
 export { fmtClock, fmtDuration, parseDuration } from './format'
@@ -156,6 +157,8 @@ export const register: Register = on => {
   on('command.run', { command: 'keepwarm' }, ($, e) => runKeepwarm($, s, e))
 
   on('command.run', { command: 'cache-tax' }, ($, e) => runCacheTax($, s, e))
+
+  on('prompt.autocomplete', { text: OWN_COMMAND }, async ($, e, next) => ({ suggestions: [...(await next(e)).suggestions, ...suggest(e)] }))
 
   // The message that pays. Only its first character is read.
   on('prompt.submit', async ($, e, next) => {

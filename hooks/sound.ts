@@ -11,8 +11,12 @@ export async function playSound($: EngineInterface): Promise<string | null> {
   }
 }
 
-/** Sounds a billed ping when the switch is on. The switch is read each time, so another session's change counts from the next ping. Never rejects. */
+/** On until someone turns it off. */
+export async function soundOn($: EngineInterface): Promise<boolean> {
+  return (await $.store.get(KEY_SOUND)) !== false
+}
+
+/** Sounds a billed ping unless the switch was turned off. The switch is read each time, so another session's change counts from the next ping. Never rejects. */
 export async function soundPing($: EngineInterface) {
-  const on = await $.store.get(KEY_SOUND).catch(() => false)
-  if (on === true) await playSound($)
+  if (await soundOn($).catch(() => false)) await playSound($)
 }
